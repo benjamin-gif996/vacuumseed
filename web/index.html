@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VacuumSeed on QNX</title>
+<style>
+  :root {
+    --bench: #232b35;      /* anodised optical bench */
+    --panel: #2b3440;
+    --screen: #0f1519;     /* scope screen */
+    --grat: #24303a;       /* graticule */
+    --ink: #e8edf2;
+    --muted: #9aa7b4;
+    --ch1: #f4cf3c;        /* oscilloscope channel 1: measured */
+    --ch2: #4fc8ee;        /* channel 2: quantum model */
+    --ch3: #e46fd2;        /* channel 3: classical only */
+    --ch4: #5fd38d;        /* channel 4: NIST estimate */
+    --ok: #5fd38d;
+    --warn: #f0a23b;
+    --bad: #f05a55;
+    --type: "Bahnschrift", "DIN Alternate", "D-DIN", "DIN 2014", "Roboto Condensed", "Arial Narrow", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bench); color: var(--ink); }
+  body {
+    font-family: var(--type);
+    font-size: 16px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    /* optical breadboard: 25 mm hole grid */
+    background-image: radial-gradient(circle at 12px 12px, #1b222b 2.2px, transparent 2.6px);
+    background-size: 24px 24px;
+  }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 20px 24px 28px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 28px; margin-bottom: 16px; }
+  h1 { font-size: 39px; line-height: 1; margin: 0; font-weight: 600; letter-spacing: 0.01em; font-stretch: condensed; }
+  .lede { margin: 0; max-width: 62ch; color: var(--muted); font-size: 16px; }
+  .state {
+    margin-left: auto; display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px 10px 12px; border-radius: 6px; background: var(--panel);
+    border: 2px solid var(--muted); min-width: 330px; transition: border-color .3s, background-color .3s;
+  }
+  .state .lamp { width: 18px; height: 18px; border-radius: 50%; background: var(--muted); flex: none; }
+  .state b { display: block; font-size: 20px; font-weight: 600; }
+  .state span { display: block; color: var(--muted); font-size: 14px; }
+  .state.ok { border-color: var(--ok); } .state.ok .lamp { background: var(--ok); }
+  .state.warn { border-color: var(--warn); } .state.warn .lamp { background: var(--warn); }
+  .state.bad { border-color: var(--bad); background: #3a2a2e; } .state.bad .lamp { background: var(--bad); border-radius: 2px; }
+  .state.start .lamp { background: var(--ch2); }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
+  .scope { background: var(--screen); border-radius: 10px; padding: 14px 16px 10px; border: 1px solid #36424e; }
+  .scope h2, .side h2 { font-size: 20px; font-weight: 600; margin: 0 0 2px; }
+  .scope p.note { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; margin: 0 0 6px; padding: 0; list-style: none; }
+  .legend li::before { content: ""; display: inline-block; width: 18px; height: 3px; margin: 0 6px 4px 0; vertical-align: middle; background: currentColor; }
+  canvas { display: block; width: 100%; }
+  #hist { height: 340px; }
+  #trend { height: 170px; }
+
+  .readouts {
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0;
+    margin-top: 10px; border-top: 1px solid var(--grat);
+  }
+  .readouts div { padding: 8px 10px 2px 0; }
+  .readouts dt { color: var(--muted); font-size: 13px; }
+  .readouts dd { margin: 0; font-size: 25px; font-weight: 600; line-height: 1.15; }
+  .readouts dd small { font-size: 13px; font-weight: 400; color: var(--muted); }
+
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .box { background: var(--panel); border-radius: 10px; padding: 14px 16px 16px; }
+  .box p { margin: 4px 0 10px; color: var(--muted); font-size: 14px; }
+  button {
+    font: inherit; font-size: 15px; color: var(--ink); background: #364250; border: 1px solid #4a5868;
+    border-radius: 6px; padding: 8px 12px; text-align: left; cursor: pointer; width: 100%;
+  }
+  button:hover { background: #3f4d5d; }
+  button:focus-visible { outline: 3px solid var(--ch2); outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--ch1); color: #1d1a08; border-color: var(--ch1); font-weight: 600; text-align: center; }
+  button.primary:hover { background: #ffdc55; }
+  button.repair { border-color: var(--ok); text-align: center; }
+  .faults { display: grid; gap: 8px; }
+  .faults button span { display: block; color: var(--muted); font-size: 13px; }
+  #key { margin-top: 12px; min-height: 52px; font-size: 14px; }
+  #key code { font-family: "Cascadia Mono", Consolas, "SF Mono", monospace; font-size: 15px; color: var(--ch1); word-break: break-all; letter-spacing: 0.03em; }
+  #key.refused { color: var(--bad); font-weight: 600; }
+
+  .checks {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 12px;
+    margin: 8px 0 2px; padding-top: 8px; border-top: 1px solid var(--grat); font-size: 14px;
+  }
+  .checks dt { color: var(--muted); font-size: 13px; }
+  .checks dd { margin: 0 0 4px; }
+  .checks dd.pass::before, .checks dd.fail::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--ok); }
+  .checks dd.fail::before { background: var(--bad); border-radius: 1px; }
+  .conn { color: var(--bad); font-weight: 600; display: none; }
+
+  @media (max-width: 980px) {
+    .grid { grid-template-columns: 1fr; }
+    .readouts, .checks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .state { margin-left: 0; min-width: 0; width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) { .state { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>VacuumSeed</h1>
+      <p class="lede">Random numbers from the noise of the quantum vacuum, checked against physics
+        every 2 ms on QNX. If the physics breaks, no keys come out.</p>
+    </div>
+    <div class="state start" id="state" role="status" aria-live="polite">
+      <div class="lamp" aria-hidden="true"></div>
+      <div><b id="stateTitle">Connecting</b><span id="stateWhy">Waiting for qrngd</span></div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="scope" aria-label="Measured noise">
+      <h2>The vacuum, measured live</h2>
+      <p class="note">Distribution of the last <span id="nwin">65536</span> ADC samples from the balanced
+        homodyne detector. Only the quantum part of this noise is unpredictable.</p>
+      <ul class="legend">
+        <li style="color:var(--ch1)">Measured</li>
+        <li style="color:var(--ch2)">Expected shape: quantum + classical noise</li>
+        <li style="color:var(--ch3)">Shape if only classical noise were left</li>
+      </ul>
+      <canvas id="hist" aria-label="Histogram of ADC samples"></canvas>
+      <h2 style="margin-top:12px">Min-entropy per sample</h2>
+      <ul class="legend">
+        <li style="color:var(--ch2)">Physical model (quantum share)</li>
+        <li style="color:var(--ch4)">NIST SP 800-90B statistical estimate</li>
+        <li style="color:var(--bad)">Fail-closed floor</li>
+      </ul>
+      <canvas id="trend" aria-label="Min-entropy over the last minute"></canvas>
+      <dl class="readouts">
+        <div><dt>Quantum entropy</dt><dd id="rModel">-</dd></div>
+        <div><dt>NIST estimate</dt><dd id="rMcv">-</dd></div>
+        <div><dt>Used for extraction</dt><dd id="rUsed">-</dd></div>
+        <div><dt>Output</dt><dd id="rOut">-</dd></div>
+        <div><dt id="rLateT">Worst wake-up delay</dt><dd id="rLate">-</dd></div>
+        <div><dt id="rMissT">Missed periods</dt><dd id="rMiss">-</dd></div>
+      </dl>
+      <dl class="checks" id="health"></dl>
+    </section>
+
+    <aside class="side">
+      <div class="box">
+        <h2>Session key</h2>
+        <p>An application asks /dev/qrng for a 256-bit key, as a V2X or OTA client would.</p>
+        <button class="primary" id="keyBtn">Generate a 256-bit key</button>
+        <div id="key" aria-live="polite"></div>
+      </div>
+      <div class="box">
+        <h2>Inject a fault</h2>
+        <p id="demoNote">Each fault breaks the physics in a different way. Watch which check catches it.</p>
+        <div class="faults">
+          <button data-fault="laser" data-value="0.1">Dim the laser to 10 %<span>Less quantum noise: output slows down</span></button>
+          <button data-fault="laser" data-value="0.001">Dim the laser to 0.1 %<span>Statistics still look fine. Physics does not.</span></button>
+          <button data-fault="stuck" data-value="0">Freeze the ADC<span>NIST repetition test</span></button>
+          <button data-fault="interference" data-value="0.1">Add 50 Hz mains pickup<span>Noise is no longer white</span></button>
+          <button data-fault="saturation" data-value="3">Overdrive the amplifier<span>The ADC clips at both ends</span></button>
+          <button id="stressBtn">Load every CPU<span>Low-priority busy loops: does the sampler keep its period?</span></button>
+          <button class="repair" id="repairBtn">Repair and rerun startup tests</button>
+        </div>
+      </div>
+      <p class="conn" id="conn">Lost contact with qrngd. Retrying.</p>
+    </aside>
+  </div>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const REASONS = {
+  "repetition-count-test": "the ADC repeats one value (NIST repetition test)",
+  "adaptive-proportion-test": "one value appears too often (NIST proportion test)",
+  "low-quantum-entropy": "too little quantum noise is left (physical model)",
+  "correlated-noise": "the noise is no longer white (classical pickup)",
+  "adc-saturation": "the ADC is clipping",
+  "extractor-selftest": "the extractor self-test failed"
+};
+const hist = { el: $("hist") }, trend = { el: $("trend") };
+const history = [];
+let last = null, stress = false;
+
+function setupCanvas(c) {
+  const dpr = window.devicePixelRatio || 1;
+  const r = c.el.getBoundingClientRect();
+  c.el.width = Math.round(r.width * dpr);
+  c.el.height = Math.round(r.height * dpr);
+  c.w = r.width; c.h = r.height;
+  c.ctx = c.el.getContext("2d");
+  c.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+function erf(x) { /* Abramowitz and Stegun 7.1.26 */
+  const s = Math.sign(x); x = Math.abs(x);
+  const t = 1 / (1 + 0.3275911 * x);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return s * y;
+}
+const Phi = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
+function expected(sigma, n, bins) {
+  const out = [];
+  for (let b = 0; b < bins; b++) {
+    const lo = b === 0 ? -Infinity : -1 + 2 * b / bins;
+    const hi = b === bins - 1 ? Infinity : -1 + 2 * (b + 1) / bins;
+    const p = (hi === Infinity ? 1 : Phi(hi / sigma)) - (lo === -Infinity ? 0 : Phi(lo / sigma));
+    out.push(p * n);
+  }
+  return out;
+}
+
+function graticule(c, cols, rows) {
+  const g = c.ctx;
+  g.strokeStyle = css("--grat"); g.lineWidth = 1;
+  for (let i = 0; i <= cols; i++) { const x = Math.round(i * c.w / cols) + 0.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.h); g.stroke(); }
+  for (let j = 0; j <= rows; j++) { const y = Math.round(j * (c.h - 1) / rows) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(c.w, y); g.stroke(); }
+}
+
+function drawHist(s) {
+  const c = hist, g = c.ctx;
+  g.clearRect(0, 0, c.w, c.h);
+  graticule(c, 10, 8);
+  const bins = s.hist.length, n = s.hist.reduce((a, b) => a + b, 0) || 1;
+  const quant = Math.sqrt(s.sigma_q_cal * s.sigma_q_cal + s.sigma_c * s.sigma_c);
+  const peak = Math.max(...s.hist) || 1;
+  const shape = (arr) => { const m = Math.max(...arr) || 1; return arr.map((v) => v * peak / m); };
+  const eTot = shape(expected(quant, n, bins)), eCl = shape(expected(s.sigma_c, n, bins));
+  const ymax = peak * 1.08;
+  const bw = c.w / bins, y = (v) => c.h - (v / ymax) * (c.h - 6);
+  g.fillStyle = css("--ch1");
+  for (let b = 0; b < bins; b++) {
+    const top = y(s.hist[b]);
+    g.globalAlpha = 0.9; g.fillRect(b * bw + 1, top, Math.max(1, bw - 2), c.h - top);
+  }
+  g.globalAlpha = 1;
+  const curve = (arr, color, dash) => {
+    g.strokeStyle = color; g.lineWidth = 2; g.setLineDash(dash); g.beginPath();
+    arr.forEach((v, b) => { const x = (b + 0.5) * bw, yy = Math.max(2, y(v)); b ? g.lineTo(x, yy) : g.moveTo(x, yy); });
+    g.stroke(); g.setLineDash([]);
+  };
+  curve(eTot, css("--ch2"), [6, 4]);
+  curve(eCl, css("--ch3"), [2, 3]);
+  g.fillStyle = css("--muted"); g.font = "13px " + css("--type");
+  g.fillText("ADC input -1", 6, c.h - 6);
+  g.textAlign = "right"; g.fillText("+1", c.w - 6, c.h - 6); g.textAlign = "left";
+}
+
+function drawTrend(s) {
+  const c = trend, g = c.ctx;
+  g.clearRect(0, 0, c.w, c.h);
+  graticule(c, 10, 4);
+  const top = Math.max(12, s.h_claim + 1.5), y = (v) => c.h - (Math.max(0, Math.min(v, top)) / top) * (c.h - 4) - 2;
+  const N = 150, x = (i) => c.w - (history.length - 1 - i) * (c.w / (N - 1));
+  g.strokeStyle = css("--bad"); g.setLineDash([5, 4]); g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(0, y(s.h_floor)); g.lineTo(c.w, y(s.h_floor)); g.stroke(); g.setLineDash([]);
+  const line = (key, color) => {
+    g.strokeStyle = color; g.lineWidth = 2.2; g.beginPath();
+    history.forEach((p, i) => { i ? g.lineTo(x(i), y(p[key])) : g.moveTo(x(i), y(p[key])); });
+    g.stroke();
+  };
+  line("mcv", css("--ch4")); line("model", css("--ch2"));
+  g.fillStyle = css("--muted"); g.font = "13px " + css("--type");
+  g.fillText(top.toFixed(0) + " bits", 6, 14); g.fillText("0", 6, c.h - 6);
+  g.fillText("floor " + s.h_floor.toFixed(1), 6, y(s.h_floor) - 5);
+}
+
+function bits(v) { return v.toFixed(2) + " <small>bit/sample</small>"; }
+
+function render(s) {
+  const st = $("state"), why = s.reasons ? s.reasons.split(",").map((r) => REASONS[r] || r).join("; ") : "";
+  st.className = "state " + ({ OK: "ok", DEGRADED: "warn", FAILED: "bad", STARTUP: "start" }[s.state] || "");
+  $("stateTitle").textContent = { OK: "Healthy", DEGRADED: "Degraded", FAILED: "Stopped: no output", STARTUP: "Starting" }[s.state] || s.state;
+  $("stateWhy").textContent = s.state === "FAILED" ? "Because " + why + ". Repair, then reset."
+    : s.state === "DEGRADED" ? "Less quantum noise: output rate reduced to stay safe"
+    : s.state === "STARTUP" ? "Running startup health tests on " + s.est_window + " samples"
+    : "All checks pass. Keys are available on /dev/qrng";
+  $("nwin").textContent = s.est_window;
+  $("rModel").innerHTML = bits(s.h_model);
+  $("rMcv").innerHTML = bits(s.h_mcv);
+  $("rUsed").innerHTML = s.state === "FAILED" ? "none" : bits(s.h_used);
+  $("rOut").innerHTML = (s.out_rate / 1000).toFixed(0) + " <small>kB/s</small>";
+  $("rLate").innerHTML = s.late_max_us.toFixed(0) + " <small>µs</small>";
+  $("rLateT").textContent = "Worst delay";
+  $("rMissT").textContent = "Missed " + (s.period_us / 1000).toFixed(0) + " ms periods";
+  $("rMiss").innerHTML = s.deadline_misses + (s.rt ? "" : " <small>no RT priority</small>");
+  const r = s.reasons || "";
+  const chk = (label, bad, text) => "<div><dt>" + label + "</dt><dd class=\"" + (bad ? "fail" : "pass") + "\">" + text + "</dd></div>";
+  $("health").innerHTML =
+    chk("NIST repetition test", r.includes("repetition"), s.rct_failures + " failures, limit " + s.rct_cutoff + " repeats") +
+    chk("NIST proportion test", r.includes("proportion"), s.apt_failures + " failures, limit " + s.apt_cutoff + " in " + s.apt_window) +
+    chk("Whiteness", r.includes("correlated"), "ρ1 " + (Math.abs(s.rho1) < 0.0005 ? 0 : s.rho1).toFixed(3) + ", limit " + s.rho_limit.toFixed(3)) +
+    chk("Clipping", r.includes("saturation"), (s.clip * 100).toFixed(3) + " % of samples") +
+    chk("Quantum share", r.includes("low-quantum"), "σq " + s.sigma_q.toFixed(3) + " of σ " + s.sigma_tot.toFixed(3));
+  const demo = !!s.demo;
+  document.querySelectorAll(".faults button").forEach((b) => { b.disabled = !demo; });
+  if (!demo) { $("demoNote").textContent = "Fault injection is off. Start qrngd with -D to enable it."; }
+  stress = !!s.stress;
+  $("stressBtn").firstChild.textContent = stress ? "Stop the CPU load" : "Load every CPU";
+  drawHist(s); drawTrend(s);
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/status", { cache: "no-store" });
+    const s = await r.json();
+    $("conn").style.display = "none";
+    if (!last || s.windows !== last.windows) {
+      history.push({ model: s.h_model, mcv: s.h_mcv });
+      if (history.length > 150) history.shift();
+    }
+    last = s; render(s);
+  } catch (e) {
+    $("conn").style.display = "block";
+  }
+}
+
+async function post(url) {
+  try { const r = await fetch(url, { method: "POST" }); if (r.ok) { render(await r.json()); } } catch (e) { /* next poll shows it */ }
+}
+document.querySelectorAll("[data-fault]").forEach((b) => b.addEventListener("click", () =>
+  post("/api/fault?type=" + b.dataset.fault + "&value=" + b.dataset.value)));
+$("repairBtn").addEventListener("click", () => { post("/api/repair"); $("key").textContent = ""; $("key").className = ""; });
+$("stressBtn").addEventListener("click", () => post("/api/stress?on=" + (stress ? 0 : 1)));
+$("keyBtn").addEventListener("click", async () => {
+  const k = $("key");
+  try {
+    const r = await fetch("/api/random?bytes=32", { cache: "no-store" });
+    const j = await r.json();
+    if (j.ok) {
+      k.className = "";
+      k.innerHTML = "<code>" + j.hex.match(/.{1,8}/g).join(" ") + "</code>";
+    } else {
+      k.className = "refused";
+      const why = j.reasons ? j.reasons.split(",").map((x) => REASONS[x] || x).join("; ") : "the source is still starting";
+      k.textContent = "Refused. No key was issued because " + why + ".";
+    }
+  } catch (e) { k.className = "refused"; k.textContent = "No answer from qrngd."; }
+});
+
+function layout() { setupCanvas(hist); setupCanvas(trend); if (last) render(last); }
+window.addEventListener("resize", layout);
+layout(); poll(); setInterval(poll, 400);
+</script>
+</body>
+</html>

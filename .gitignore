@@ -1,0 +1,4 @@
+build/
+*.seed
+*.o
+__pycache__/

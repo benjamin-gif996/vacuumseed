@@ -1,0 +1,151 @@
+/*
+ * qrngd: VacuumSeed entropy daemon.
+ * On QNX it serves /dev/qrng (resource manager); on every platform it can
+ * serve the live dashboard and JSON API over HTTP.
+ * SPDX-License-Identifier: MIT
+ */
+#define _GNU_SOURCE 1
+#include <errno.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "vs_config.h"
+#include "vs_engine.h"
+#include "vs_http.h"
+#include "vs_seed.h"
+#include "vs_toeplitz.h"
+#ifdef __QNX__
+#include "vs_resmgr_qnx.h"
+#endif
+
+static void usage(const char *argv0)
+{
+    fprintf(stderr,
+        "usage: %s [options]\n"
+        "  -p port      HTTP dashboard and API port (default 8080, 0 = off)\n"
+        "  -a addr      HTTP bind address (default 127.0.0.1; 0.0.0.0 to reach it from the host)\n"
+        "  -D           enable demo fault injection (never in production)\n"
+        "  -s file      extractor seed file, created on first run (default: ephemeral)\n"
+        "  -r file      replay recorded raw samples (uint16 LE) instead of the simulator\n"
+#ifdef __QNX__
+        "  -d path      device path (default /dev/qrng, empty to disable)\n"
+#endif
+        "  -u uid       drop to this user id after setup\n"
+        "  -h           this help\n", argv0);
+}
+
+int main(int argc, char **argv)
+{
+    int port = 8080;
+    const char *addr = "127.0.0.1";
+    const char *seed_path = NULL;
+    const char *replay = NULL;
+    const char *dev = "/dev/qrng";
+    int demo = 0;
+    long drop_uid = -1;
+    int opt;
+
+    while ((opt = getopt(argc, argv, "p:a:Ds:r:d:u:h")) != -1) {
+        switch (opt) {
+        case 'p': port = atoi(optarg); break;
+        case 'a': addr = optarg; break;
+        case 'D': demo = 1; break;
+        case 's': seed_path = optarg; break;
+        case 'r': replay = optarg; break;
+        case 'd': dev = optarg; break;
+        case 'u': drop_uid = strtol(optarg, NULL, 10); break;
+        default: usage(argv[0]); return opt == 'h' ? 0 : 2;
+        }
+    }
+
+    /* Signals are handled synchronously by the main thread only */
+    sigset_t sigs;
+    sigemptyset(&sigs);
+    sigaddset(&sigs, SIGINT);
+    sigaddset(&sigs, SIGTERM);
+    pthread_sigmask(SIG_BLOCK, &sigs, NULL);
+    signal(SIGPIPE, SIG_IGN);
+
+    vs_config_t cfg;
+    vs_config_defaults(&cfg);
+    const unsigned n_bits = cfg.block_samples * cfg.adc_bits;
+    const size_t seed_len = vs_toeplitz_seed_bytes(n_bits, n_bits);
+    uint8_t *seed = malloc(seed_len);
+    int created = 0;
+    if (!seed || vs_seed_load_or_create(seed_path, seed, seed_len, &created) != 0) {
+        fprintf(stderr, "qrngd: cannot load or create the extractor seed: %s\n", strerror(errno));
+        return 1;
+    }
+    if (!seed_path) {
+        fprintf(stderr, "qrngd: warning: ephemeral extractor seed (use -s to provision one)\n");
+    } else if (created) {
+        fprintf(stderr, "qrngd: provisioned a new extractor seed in %s\n", seed_path);
+    }
+
+    uint64_t sim_seed = 0;
+    if (vs_seed_load_or_create(NULL, (uint8_t *)&sim_seed, sizeof(sim_seed), NULL) != 0) {
+        sim_seed = (uint64_t)time(NULL);
+    }
+    vs_engine_t *e = vs_engine_create(&cfg, seed, seed_len, sim_seed, demo);
+    memset(seed, 0, seed_len);
+    free(seed);
+    if (!e) {
+        fprintf(stderr, "qrngd: engine creation failed: %s\n", strerror(errno));
+        return 1;
+    }
+    if (replay && vs_engine_open_replay(e, replay) != 0) {
+        fprintf(stderr, "qrngd: cannot open replay file %s\n", replay);
+        return 1;
+    }
+    if (vs_engine_start(e) != 0) {
+        fprintf(stderr, "qrngd: cannot start engine threads\n");
+        return 1;
+    }
+
+#ifdef __QNX__
+    if (dev && dev[0]) {
+        if (vs_resmgr_start(e, dev) != 0) {
+            fprintf(stderr, "qrngd: cannot attach %s: %s (run as root)\n", dev, strerror(errno));
+            vs_engine_destroy(e);
+            return 1;
+        }
+        printf("qrngd: serving %s\n", dev);
+    }
+#else
+    (void)dev;
+#endif
+    if (port > 0) {
+        if (vs_http_start(e, addr, port, cfg.prio_service) != 0) {
+            fprintf(stderr, "qrngd: cannot listen on %s:%d: %s\n", addr, port, strerror(errno));
+            vs_engine_destroy(e);
+            return 1;
+        }
+        printf("qrngd: dashboard on http://%s:%d/\n", addr, port);
+    }
+    if (drop_uid >= 0) {
+        if (setgid((gid_t)drop_uid) != 0 || setuid((uid_t)drop_uid) != 0) {
+            fprintf(stderr, "qrngd: cannot drop privileges: %s\n", strerror(errno));
+            vs_engine_destroy(e);
+            return 1;
+        }
+    }
+
+    vs_status_t st;
+    vs_engine_get_status(e, &st);
+    printf("qrngd: claimed min-entropy %.1f bits/sample, RCT cutoff %u, APT cutoff %u/%u, "
+           "fail-closed floor %.1f bits/sample%s\n",
+           st.h_claim, st.rct_cutoff, st.apt_cutoff, st.apt_window, st.h_floor,
+           demo ? ", DEMO fault injection ENABLED" : "");
+    fflush(stdout);
+
+    int sig = 0;
+    sigwait(&sigs, &sig);
+    printf("qrngd: signal %d, shutting down\n", sig);
+    vs_engine_destroy(e);
+    return 0;
+}

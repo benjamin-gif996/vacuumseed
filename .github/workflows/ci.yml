@@ -1,0 +1,15 @@
+name: host build and tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make
+      - name: Unit and integration tests
+        run: make test
+      - name: Reference model check
+        run: |
+          pip install numpy scipy
+          python3 tools/verify_model.py
