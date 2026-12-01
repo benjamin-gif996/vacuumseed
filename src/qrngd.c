@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,11 +18,39 @@
 #include "vs_config.h"
 #include "vs_engine.h"
 #include "vs_http.h"
+#include "vs_log.h"
 #include "vs_seed.h"
 #include "vs_toeplitz.h"
 #ifdef __QNX__
 #include "vs_resmgr_qnx.h"
 #endif
+
+/* Low-priority watcher: records every state change in the event log
+ * (slog2 on QNX), so an operator can see when and why output stopped. */
+static void *monitor_main(void *arg)
+{
+    vs_engine_t *e = arg;
+    uint32_t last_state = UINT32_MAX, last_reasons = 0;
+    const struct timespec tick = { 0, 100 * 1000000L };
+    for (;;) {
+        vs_status_t st;
+        vs_engine_get_status(e, &st);
+        if (st.state != last_state || st.reasons != last_reasons) {
+            char why[256];
+            vs_reasons_str(st.reasons, why, sizeof(why));
+            vs_log(st.state == VS_STATE_FAILED ? VS_LOG_ERROR
+                   : st.state == VS_STATE_DEGRADED ? VS_LOG_WARNING : VS_LOG_NOTICE,
+                   "state %s -> %s%s%s, min-entropy model %.2f, NIST %.2f, used %.2f bits/sample",
+                   last_state == UINT32_MAX ? "none" : vs_state_name(last_state),
+                   vs_state_name(st.state), st.reasons ? ": " : "", st.reasons ? why : "",
+                   st.h_model, st.h_mcv, st.h_used);
+            last_state = st.state;
+            last_reasons = st.reasons;
+        }
+        nanosleep(&tick, NULL);
+    }
+    return NULL;
+}
 
 static void usage(const char *argv0)
 {
@@ -142,6 +171,12 @@ int main(int argc, char **argv)
            st.h_claim, st.rct_cutoff, st.apt_cutoff, st.apt_window, st.h_floor,
            demo ? ", DEMO fault injection ENABLED" : "");
     fflush(stdout);
+
+    vs_log_init("vacuumseed");
+    pthread_t mon;
+    if (pthread_create(&mon, NULL, monitor_main, e) != 0) {
+        fprintf(stderr, "qrngd: warning: no state monitor\n");
+    }
 
     int sig = 0;
     sigwait(&sigs, &sig);

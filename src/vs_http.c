@@ -7,6 +7,7 @@
 #include <netinet/in.h>
 #include <pthread.h>
 #include <sched.h>
+#include <sys/utsname.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,12 +21,31 @@ typedef struct {
     int          prio;
 } http_ctx_t;
 
+/* Copy src into dst, keeping only characters that are safe inside a JSON string */
+static void json_safe(char *dst, size_t len, const char *src)
+{
+    size_t j = 0;
+    for (size_t i = 0; src[i] && j + 1 < len; i++) {
+        unsigned char ch = (unsigned char)src[i];
+        dst[j++] = (ch >= 0x20 && ch < 0x7f && ch != '"' && ch != '\\') ? (char)ch : '_';
+    }
+    dst[j] = '\0';
+}
+
 int vs_status_json(const vs_status_t *st, char *buf, size_t len)
 {
     char reasons[256];
     vs_reasons_str(st->reasons, reasons, sizeof(reasons));
+    char os[160] = "unknown", host[80] = "unknown";
+    struct utsname u;
+    if (uname(&u) == 0) {
+        char raw[200];
+        snprintf(raw, sizeof(raw), "%s %s %s", u.sysname, u.release, u.machine);
+        json_safe(os, sizeof(os), raw);
+        json_safe(host, sizeof(host), u.nodename);
+    }
     int n = snprintf(buf, len,
-        "{\"state\":\"%s\",\"reasons\":\"%s\",\"faults\":%u,\"demo\":%u,"
+        "{\"os\":\"%s\",\"host\":\"%s\",\"state\":\"%s\",\"reasons\":\"%s\",\"faults\":%u,\"demo\":%u,"
         "\"rt\":%u,\"stress\":%u,"
         "\"h_claim\":%.4f,\"h_model\":%.4f,\"h_mcv\":%.4f,\"h_clip\":%.4f,"
         "\"h_used\":%.4f,\"h_floor\":%.2f,"
@@ -37,7 +57,7 @@ int vs_status_json(const vs_status_t *st, char *buf, size_t len)
         "\"deadline_misses\":%llu,\"uptime\":%.1f,"
         "\"samples\":%llu,\"windows\":%llu,\"rct_failures\":%llu,\"apt_failures\":%llu,"
         "\"bytes_out\":%llu,\"bytes_read\":%llu,\"blocks_dropped\":%llu,\"hist\":[",
-        vs_state_name(st->state), reasons, st->faults, st->demo_enabled,
+        os, host, vs_state_name(st->state), reasons, st->faults, st->demo_enabled,
         st->rt_policy_ok, st->stress,
         st->h_claim, st->h_model, st->h_mcv, st->h_clip, st->h_used, st->h_floor,
         st->sigma_tot, st->sigma_q_est, st->sigma_c, st->sigma_q_cal, st->mean,

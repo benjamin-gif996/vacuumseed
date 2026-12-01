@@ -13,7 +13,7 @@
 ARCH    ?= x86_64
 CORE     = src/vs_config.c src/vs_source.c src/vs_entropy.c src/vs_health.c \
            src/vs_toeplitz.c src/vs_engine.c
-DAEMON   = src/qrngd.c src/vs_http.c src/vs_web_index.c src/vs_seed.c
+DAEMON   = src/qrngd.c src/vs_http.c src/vs_web_index.c src/vs_seed.c src/vs_log.c
 WARN     = -Wall -Wextra -Wshadow -Wpointer-arith -Wstrict-prototypes -Wformat=2
 CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu11 $(WARN)
@@ -23,6 +23,7 @@ ifeq ($(QNX),1)
   OUT     = build/qnx-$(ARCH)
   DAEMON += src/vs_resmgr_qnx.c
   LDLIBS  = -lsocket -lm
+  DLIBS   = -lslog2
   TOOLS   = $(OUT)/qrngctl $(OUT)/noise_rm
 else
   CC     ?= cc
@@ -39,7 +40,7 @@ $(OUT):
 	mkdir -p $(OUT)
 
 $(OUT)/qrngd: $(CORE) $(DAEMON) src/*.h | $(OUT)
-	$(CC) $(CFLAGS) -o $@ $(CORE) $(DAEMON) $(LDLIBS)
+	$(CC) $(CFLAGS) -o $@ $(CORE) $(DAEMON) $(LDLIBS) $(DLIBS)
 
 $(OUT)/vs_tests: $(CORE) tests/run_tests.c src/*.h | $(OUT)
 	$(CC) $(CFLAGS) -o $@ $(CORE) tests/run_tests.c $(LDLIBS)

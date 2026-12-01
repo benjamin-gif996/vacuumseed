@@ -1,7 +1,7 @@
 #!/bin/sh
 # VacuumSeed boot check, run on the QNX 8.0 target at startup.
 # The local/snippets/post_start.custom of the mkqnximage VM sends its output
-# to the serial port, which VirtualBox records in a file on the host.
+# to the serial port, which the hypervisor records in a file on the host.
 D=/data/vacuumseed
 echo "===== VacuumSeed boot check ====="
 date
@@ -26,8 +26,25 @@ echo "--- repair"
 $D/qrngctl repair
 sleep 3
 $D/qrngctl status
-echo "--- network"
-ifconfig
+echo "--- real time under load: two busy loops at the default priority"
+(while :; do :; done) &
+B1=$!
+(while :; do :; done) &
+B2=$!
+sleep 10
+$D/qrngctl status
+kill $B1 $B2
+echo "--- system log (slog2)"
+slog2info | grep -i vacuumseed | tail -8
 echo "--- process"
 pidin -p qrngd
+echo "--- network"
+N=0
+while [ $N -lt 30 ]; do
+    ifconfig vtnet0 2>/dev/null | grep -q "inet " && break
+    sleep 2
+    N=$((N + 1))
+done
+ifconfig vtnet0
+netstat -an | grep 8080
 echo "===== done ====="

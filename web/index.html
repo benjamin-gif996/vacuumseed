@@ -37,6 +37,8 @@
   header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 28px; margin-bottom: 16px; }
   h1 { font-size: 39px; line-height: 1; margin: 0; font-weight: 600; letter-spacing: 0.01em; font-stretch: condensed; }
   .lede { margin: 0; max-width: 62ch; color: var(--muted); font-size: 16px; }
+  .host { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+  .host b { color: var(--ink); font-weight: 600; }
   .state {
     margin-left: auto; display: flex; align-items: center; gap: 12px;
     padding: 10px 16px 10px 12px; border-radius: 6px; background: var(--panel);
@@ -113,6 +115,7 @@
       <h1>VacuumSeed</h1>
       <p class="lede">Random numbers from the noise of the quantum vacuum, checked against physics
         every 2 ms on QNX. If the physics breaks, no keys come out.</p>
+      <p class="host" id="host"></p>
     </div>
     <div class="state start" id="state" role="status" aria-live="polite">
       <div class="lamp" aria-hidden="true"></div>
@@ -275,6 +278,12 @@ function drawTrend(s) {
 function bits(v) { return v.toFixed(2) + " <small>bit/sample</small>"; }
 
 function render(s) {
+  if (s.os) {
+    const up = s.uptime >= 3600 ? (s.uptime / 3600).toFixed(1) + " h" : s.uptime >= 60 ? Math.floor(s.uptime / 60) + " min" : Math.floor(s.uptime) + " s";
+    const host = $("host"), b = document.createElement("b");
+    b.textContent = s.os;
+    host.replaceChildren("Served by qrngd on ", b, ", host " + s.host + ", up " + up);
+  }
   const st = $("state"), why = s.reasons ? s.reasons.split(",").map((r) => REASONS[r] || r).join("; ") : "";
   st.className = "state " + ({ OK: "ok", DEGRADED: "warn", FAILED: "bad", STARTUP: "start" }[s.state] || "");
   $("stateTitle").textContent = { OK: "Healthy", DEGRADED: "Degraded", FAILED: "Stopped: no output", STARTUP: "Starting" }[s.state] || s.state;
