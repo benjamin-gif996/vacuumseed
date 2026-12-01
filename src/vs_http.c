@@ -40,7 +40,7 @@ int vs_status_json(const vs_status_t *st, char *buf, size_t len)
     struct utsname u;
     if (uname(&u) == 0) {
         char raw[200];
-        snprintf(raw, sizeof(raw), "%s %s %s", u.sysname, u.release, u.machine);
+        snprintf(raw, sizeof(raw), "%.60s %.60s %.60s", u.sysname, u.release, u.machine);
         json_safe(os, sizeof(os), raw);
         json_safe(host, sizeof(host), u.nodename);
     }
