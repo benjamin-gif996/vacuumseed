@@ -6,7 +6,7 @@
 #
 #   QNX 8.0 (run qnxsdp-env.sh / qnxsdp-env.bat first):
 #       make QNX=1 [ARCH=x86_64|aarch64le]
-#       Output goes to build/qnx-$(ARCH)/: qrngd, qrngctl, vs_tests
+#       Output goes to build/qnx-$(ARCH)/: qrngd, qrngctl, vs_tests, noise_rm
 #
 # SPDX-License-Identifier: MIT
 
@@ -23,7 +23,7 @@ ifeq ($(QNX),1)
   OUT     = build/qnx-$(ARCH)
   DAEMON += src/vs_resmgr_qnx.c
   LDLIBS  = -lsocket -lm
-  TOOLS   = $(OUT)/qrngctl
+  TOOLS   = $(OUT)/qrngctl $(OUT)/noise_rm
 else
   CC     ?= cc
   OUT     = build/host
@@ -46,6 +46,10 @@ $(OUT)/vs_tests: $(CORE) tests/run_tests.c src/*.h | $(OUT)
 
 $(OUT)/qrngctl: tools/qrngctl.c src/vs_devctl.h src/vs_engine.h | $(OUT)
 	$(CC) $(CFLAGS) -o $@ tools/qrngctl.c $(LDLIBS)
+
+# The codelab's complete program (docs/CODELAB.md)
+$(OUT)/noise_rm: docs/codelab/noise_rm.c | $(OUT)
+	$(CC) $(CFLAGS) -o $@ docs/codelab/noise_rm.c $(LDLIBS)
 
 test: $(OUT)/vs_tests
 	./$(OUT)/vs_tests

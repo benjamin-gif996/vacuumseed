@@ -63,7 +63,7 @@ static int vs_io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
     if (r == 0) {
         return EAGAIN;  /* still starting up, or drained */
     }
-    ocb->attr->flags |= IOFUNC_ATTR_ATIME;
+    ((iofunc_ocb_t *)ocb)->attr->flags |= IOFUNC_ATTR_ATIME;
     /* Reply from our own buffer, then wipe it */
     MsgReply(ctp->rcvid, (long)r, buf, (size_t)r);
     memset(buf, 0, sizeof(buf));
@@ -86,7 +86,7 @@ static int vs_io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *o
     }
     void *data = _DEVCTL_DATA(msg->i);
     size_t nbytes = 0;
-    const int writable = (ocb->ioflag & _IO_FLAG_WR) != 0;
+    const int writable = (((iofunc_ocb_t *)ocb)->ioflag & _IO_FLAG_WR) != 0;
 
     switch (msg->i.dcmd) {
     case DCMD_VS_GET_STATUS: {

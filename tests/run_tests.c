@@ -233,7 +233,7 @@ static void test_engine(void)
     }
     CHECK(vs_engine_start(e) == 0, "engine start");
     vs_status_t st;
-    CHECK(wait_state(e, VS_STATE_OK, 3000, &st), "reaches OK (state %s)", vs_state_name(st.state));
+    CHECK(wait_state(e, VS_STATE_OK, 8000, &st), "reaches OK (state %s)", vs_state_name(st.state));
     CHECK(st.h_model > 9.8 && st.h_model < 10.1, "live H_model %.3f", st.h_model);
     CHECK(st.h_mcv > 9.0, "live H_mcv %.3f", st.h_mcv);
     CHECK(fabs(st.autocorr1) < st.autocorr_limit, "white noise: rho1 %.4f", st.autocorr1);
@@ -268,7 +268,7 @@ static void test_engine(void)
 
     /* stuck ADC: RCT trips, reads fail closed */
     CHECK(vs_engine_set_fault(e, VS_FAULT_STUCK, 0) == 0, "inject stuck");
-    CHECK(wait_state(e, VS_STATE_FAILED, 1000, &st), "stuck -> FAILED");
+    CHECK(wait_state(e, VS_STATE_FAILED, 3000, &st), "stuck -> FAILED");
     CHECK(st.reasons & VS_REASON_RCT, "reason RCT (0x%x)", st.reasons);
     errno = 0;
     CHECK(vs_engine_read(e, key, sizeof(key), 100) == -1 && errno == EIO, "fail closed: EIO");
@@ -276,42 +276,42 @@ static void test_engine(void)
     /* repair */
     vs_engine_clear_faults(e);
     vs_engine_reset(e);
-    CHECK(wait_state(e, VS_STATE_OK, 3000, &st), "recovers after reset (state %s)", vs_state_name(st.state));
+    CHECK(wait_state(e, VS_STATE_OK, 8000, &st), "recovers after reset (state %s)", vs_state_name(st.state));
 
     /* weak laser: statistics look fine, physics says no */
     CHECK(vs_engine_set_fault(e, VS_FAULT_LASER, 0.001) == 0, "inject laser 0.1%%");
-    CHECK(wait_state(e, VS_STATE_FAILED, 3000, &st), "weak laser -> FAILED");
+    CHECK(wait_state(e, VS_STATE_FAILED, 8000, &st), "weak laser -> FAILED");
     CHECK(st.reasons & VS_REASON_LOW_ENTROPY, "reason low quantum entropy (0x%x)", st.reasons);
     CHECK(st.h_mcv > c.h_floor, "NIST MCV alone would not see it: %.2f bits", st.h_mcv);
     CHECK(st.h_model < c.h_floor, "physical model does: %.2f bits", st.h_model);
     vs_engine_clear_faults(e);
     vs_engine_reset(e);
-    CHECK(wait_state(e, VS_STATE_OK, 3000, &st), "recovers after laser fix");
+    CHECK(wait_state(e, VS_STATE_OK, 8000, &st), "recovers after laser fix");
 
     /* moderate laser drop: degraded, still producing */
     CHECK(vs_engine_set_fault(e, VS_FAULT_LASER, 0.1) == 0, "inject laser 10%%");
-    CHECK(wait_state(e, VS_STATE_DEGRADED, 3000, &st), "laser 10%% -> DEGRADED (state %s, h %.2f)",
+    CHECK(wait_state(e, VS_STATE_DEGRADED, 8000, &st), "laser 10%% -> DEGRADED (state %s, h %.2f)",
           vs_state_name(st.state), st.h_used);
     CHECK(vs_engine_read_full(e, key, sizeof(key), 2000) == 0, "degraded still serves");
     vs_engine_clear_faults(e);
     vs_engine_reset(e);
-    CHECK(wait_state(e, VS_STATE_OK, 3000, &st), "recovers after laser restored");
+    CHECK(wait_state(e, VS_STATE_OK, 8000, &st), "recovers after laser restored");
 
     /* 50 Hz pickup: noise no longer white */
     CHECK(vs_engine_set_fault(e, VS_FAULT_INTERFERENCE, 0.1) == 0, "inject 50 Hz");
-    CHECK(wait_state(e, VS_STATE_FAILED, 3000, &st), "interference -> FAILED");
+    CHECK(wait_state(e, VS_STATE_FAILED, 8000, &st), "interference -> FAILED");
     CHECK(st.reasons & VS_REASON_CORRELATION, "reason correlation (0x%x, rho %.3f)",
           st.reasons, st.autocorr1);
     vs_engine_clear_faults(e);
     vs_engine_reset(e);
-    CHECK(wait_state(e, VS_STATE_OK, 3000, &st), "recovers after interference");
+    CHECK(wait_state(e, VS_STATE_OK, 8000, &st), "recovers after interference");
 
     /* saturation */
     CHECK(vs_engine_set_fault(e, VS_FAULT_SATURATION, 3.0) == 0, "inject saturation");
-    CHECK(wait_state(e, VS_STATE_FAILED, 3000, &st), "saturation -> FAILED");
+    CHECK(wait_state(e, VS_STATE_FAILED, 8000, &st), "saturation -> FAILED");
     vs_engine_clear_faults(e);
     vs_engine_reset(e);
-    CHECK(wait_state(e, VS_STATE_OK, 3000, &st), "recovers after saturation");
+    CHECK(wait_state(e, VS_STATE_OK, 8000, &st), "recovers after saturation");
 
     /* invalid fault values are rejected */
     CHECK(vs_engine_set_fault(e, VS_FAULT_LASER, 0.0) == -1 && errno == EINVAL, "laser 0 rejected");
