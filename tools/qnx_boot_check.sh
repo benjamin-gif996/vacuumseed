@@ -38,13 +38,28 @@ echo "--- system log (slog2)"
 slog2info | grep -i vacuumseed | tail -8
 echo "--- process"
 pidin -p qrngd
+echo "--- codelab: /dev/noise (docs/CODELAB.md, step 7)"
+$D/noise_rm &
+sleep 2
+ls -l /dev/noise
+head -c 32 /dev/noise | od -An -tx1
+$D/noise_rm status
+$D/noise_rm freeze
+sleep 1
+head -c 32 /dev/noise
+$D/noise_rm status
 echo "--- network"
 N=0
 while [ $N -lt 30 ]; do
-    ifconfig vtnet0 2>/dev/null | grep -q "inet " && break
+    ifconfig vtnet0 2>/dev/null | grep "inet " | grep -qv "169.254" && break
     sleep 2
     N=$((N + 1))
 done
-ifconfig vtnet0
+if ! ifconfig vtnet0 | grep "inet " | grep -qv "169.254"; then
+    # No DHCP answer (QEMU user networking): use QEMU's default guest address
+    ifconfig vtnet0 alias 10.0.2.15 netmask 255.255.255.0
+    route add default 10.0.2.2 > /dev/null 2>&1
+fi
+ifconfig vtnet0 | grep "inet "
 netstat -an | grep 8080
 echo "===== done ====="
