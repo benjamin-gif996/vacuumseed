@@ -297,13 +297,16 @@ function render(s) {
   if (seenGaps !== null && s.sample_gaps > seenGaps) { gapAt = Date.now(); }
   seenGaps = s.sample_gaps;
   const recentGap = Date.now() - gapAt < 4000;
+  const restarted = recentGap && (s.state === "OK" || s.state === "DEGRADED");
+  if (restarted) { st.className = "state start"; }
   const bufMs = Math.round(s.adc_buffer_us / 1000);
-  $("stateTitle").textContent = gap ? "Restarting" : { OK: "Healthy", DEGRADED: "Degraded", FAILED: "Stopped: no output", STARTUP: "Starting" }[s.state] || s.state;
+  const lost = "Samples were lost: the sampler woke up " + (s.last_gap_us / 1000).toFixed(0) + " ms late, more than the " + bufMs + " ms ADC buffer holds. ";
+  $("stateTitle").textContent = gap ? "Restarting" : restarted ? "Restarted" : { OK: "Healthy", DEGRADED: "Degraded", FAILED: "Stopped: no output", STARTUP: "Starting" }[s.state] || s.state;
   $("stateWhy").textContent = s.state === "FAILED" ? "Because " + why + ". Repair, then reset."
     : s.state === "DEGRADED" ? "Less quantum noise: output rate reduced to stay safe"
-    : gap ? "Samples were lost: the sampler woke up " + (s.last_gap_us / 1000).toFixed(0) + " ms late, more than the " + bufMs + " ms ADC buffer holds. Rerunning startup tests"
+    : gap ? lost + "Rerunning startup tests"
     : s.state === "STARTUP" ? "Running startup health tests on " + s.est_window + " samples"
-    : recentGap ? "Startup tests passed again after the lost samples. Keys are available on /dev/qrng"
+    : restarted ? lost + "The startup tests ran again and passed"
     : "All checks pass. Keys are available on /dev/qrng";
   $("nwin").textContent = s.est_window;
   $("rModel").innerHTML = bits(s.h_model);
@@ -353,8 +356,17 @@ async function poll() {
   }
 }
 
+let burstLeft = 0;
+function burst() {          /* poll fast for 2 s after an action, so short states show */
+  const running = burstLeft > 0;
+  burstLeft = 20;
+  if (running) { return; }
+  const step = () => { if (burstLeft-- > 0) { poll(); setTimeout(step, 100); } };
+  step();
+}
 async function post(url) {
   try { const r = await fetch(url, { method: "POST" }); if (r.ok) { render(await r.json()); } } catch (e) { /* next poll shows it */ }
+  burst();
 }
 document.querySelectorAll("[data-fault]").forEach((b) => b.addEventListener("click", () =>
   post("/api/fault?type=" + b.dataset.fault + "&value=" + b.dataset.value)));
