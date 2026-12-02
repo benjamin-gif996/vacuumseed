@@ -44,6 +44,7 @@ struct vs_engine {
     int               faults_dirty;
     int               demo_enabled;
     int               reset_requested;
+    unsigned          stall_req_us;  /* demo: one oversleep of the sampler */
 
     /* sampler-only state */
     vs_health_t       health;
@@ -121,6 +122,7 @@ void vs_reasons_str(uint32_t r, char *buf, size_t len)
         { VS_REASON_CORRELATION, "correlated-noise" },
         { VS_REASON_SATURATION,  "adc-saturation" },
         { VS_REASON_SELFTEST,    "extractor-selftest" },
+        { VS_REASON_SAMPLE_GAP,  "sample-gap" },
     };
     size_t used = 0;
     if (len == 0) {
@@ -186,7 +188,9 @@ static void fail_closed(vs_engine_t *e, uint32_t reasons)
 
 /* ------------------------------------------------------------------ sampler */
 
-static void restart_processing(vs_engine_t *e)
+/* Discard everything measured so far and run the startup tests again on
+ * fresh samples. why: reasons to report while they run (0 or SAMPLE_GAP). */
+static void restart_processing(vs_engine_t *e, uint32_t why)
 {
     vs_health_restart(&e->health);
     vs_window_reset(&e->win);
@@ -200,7 +204,7 @@ static void restart_processing(vs_engine_t *e)
         e->st.state = VS_STATE_FAILED; /* a failed power-on self-test is permanent */
     } else {
         e->st.state = VS_STATE_STARTUP;
-        e->st.reasons = 0;
+        e->st.reasons = why;
     }
     pool_flush(e);
     for (unsigned i = 0; i < VS_QUEUE_BLOCKS; i++) {
@@ -294,6 +298,7 @@ static void end_window(vs_engine_t *e)
 
     if (st->state != VS_STATE_FAILED) {
         uint32_t why = 0;
+        st->reasons &= ~(uint32_t)VS_REASON_SAMPLE_GAP; /* a full window of consecutive samples */
         if (fabs(rho) > rho_limit) {
             why |= VS_REASON_CORRELATION;
         }
@@ -330,13 +335,21 @@ static void *sampler_main(void *arg)
     e->st.rt_policy_ok = (uint32_t)rt;
     pthread_mutex_unlock(&e->lock);
 
-    restart_processing(e);
+    restart_processing(e, 0);
     struct timespec next;
     clock_gettime(CLOCK_MONOTONIC, &next);
 
     while (e->running) {
         ts_add_ns(&next, period_ns);
         while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR) {
+        }
+        /* Demo: oversleep once, as a sampler starved of CPU time would */
+        const unsigned stall_us = __atomic_exchange_n(&e->stall_req_us, 0u, __ATOMIC_ACQ_REL);
+        if (stall_us) {
+            struct timespec until = next;
+            ts_add_ns(&until, (long)stall_us * 1000L);
+            while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL) == EINTR) {
+            }
         }
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC, &now);
@@ -345,7 +358,7 @@ static void *sampler_main(void *arg)
             late = 0.0;
         }
 
-        int do_reset;
+        int do_reset, gap_restart = 0;
         pthread_mutex_lock(&e->lock);
         if (e->faults_dirty) {
             vs_source_set_faults(&e->src, &e->faults_req);
@@ -363,13 +376,24 @@ static void *sampler_main(void *arg)
         if (late > (double)c->period_us) {
             e->st.deadline_misses++;
         }
+        /* Woken up later than the ADC buffer can hold: a real ADC has
+         * dropped samples, so the continuous health tests and the estimation
+         * window no longer see consecutive samples. Run the startup tests
+         * again. A gap never clears a latched failure. */
+        if (late + (double)c->period_us > (double)c->adc_buffer_us) {
+            e->st.sample_gaps++;
+            e->st.last_gap_us = late;
+            gap_restart = (e->st.state != VS_STATE_FAILED);
+        }
         pthread_mutex_unlock(&e->lock);
 
         if (late > (double)c->period_us) {
             next = now; /* resynchronise, do not burst to catch up */
         }
         if (do_reset) {
-            restart_processing(e);
+            restart_processing(e, 0);
+        } else if (gap_restart) {
+            restart_processing(e, VS_REASON_SAMPLE_GAP);
         }
 
         vs_source_read(&e->src, e->batch, e->batch_n);
@@ -580,6 +604,7 @@ vs_engine_t *vs_engine_create(const vs_config_t *cfg, const uint8_t *seed, size_
     st->apt_window = e->health.apt_window;
     st->est_window = cfg->est_window;
     st->period_us = (double)cfg->period_us;
+    st->adc_buffer_us = (double)cfg->adc_buffer_us;
     if (vs_toeplitz_selftest() != 0) {
         st->state = VS_STATE_FAILED;
         st->reasons |= VS_REASON_SELFTEST;
@@ -695,6 +720,13 @@ int vs_engine_set_fault(vs_engine_t *e, unsigned fault, double value)
         break;
     case VS_FAULT_STUCK:
         break;
+    case VS_FAULT_STALL:
+        if (!(value >= 1.0 && value <= 1000.0)) {
+            goto inval;
+        }
+        __atomic_store_n(&e->stall_req_us, (unsigned)(value * 1000.0), __ATOMIC_RELEASE);
+        pthread_mutex_unlock(&e->lock);
+        return 0; /* one shot, not a lasting source fault */
     default:
         goto inval;
     }

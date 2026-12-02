@@ -214,10 +214,25 @@ static int wait_state(vs_engine_t *e, uint32_t want, int timeout_ms, vs_status_t
     return st->state == want;
 }
 
+static uint8_t *test_seed(const vs_config_t *c, size_t *len)
+{
+    const unsigned n_bits = c->block_samples * c->adc_bits;
+    *len = vs_toeplitz_seed_bytes(n_bits, n_bits);
+    uint8_t *seed = malloc(*len);
+    uint64_t x = 99;
+    for (size_t i = 0; seed && i < *len; i++) {
+        seed[i] = (uint8_t)(lcg(&x) >> 56);
+    }
+    return seed;
+}
+
 static void test_engine(void)
 {
     vs_config_t c;
     vs_config_defaults(&c);
+    /* A generous ADC buffer, so that a slow or loaded test machine does not
+     * trigger sample-gap restarts here. test_sample_gap covers them. */
+    c.adc_buffer_us = 1000000;
     const unsigned n_bits = c.block_samples * c.adc_bits;
     size_t sl = vs_toeplitz_seed_bytes(n_bits, n_bits);
     uint8_t *seed = malloc(sl);
@@ -337,6 +352,57 @@ static void test_engine(void)
     free(seed);
 }
 
+/* A sampler that wakes up later than the ADC buffer can hold has lost
+ * samples: the startup tests must run again, but a latched failure stays. */
+static void test_sample_gap(void)
+{
+    vs_config_t c;
+    vs_config_defaults(&c);
+    c.adc_buffer_us = 200000;   /* 200 ms: far above normal scheduling noise */
+    size_t sl;
+    uint8_t *seed = test_seed(&c, &sl);
+    vs_engine_t *e = seed ? vs_engine_create(&c, seed, sl, 777, 1) : NULL;
+    CHECK(e != NULL && vs_engine_start(e) == 0, "gap engine start");
+    if (!e) {
+        free(seed);
+        return;
+    }
+    vs_status_t st;
+    CHECK(wait_state(e, VS_STATE_OK, 8000, &st), "gap engine reaches OK");
+    const uint64_t g0 = st.sample_gaps;
+
+    CHECK(vs_engine_set_fault(e, VS_FAULT_STALL, 300) == 0, "inject a 300 ms stall");
+    CHECK(wait_state(e, VS_STATE_STARTUP, 3000, &st), "stall beyond the buffer -> STARTUP (state %s)",
+          vs_state_name(st.state));
+    CHECK(st.reasons & VS_REASON_SAMPLE_GAP, "reason sample gap (0x%x)", st.reasons);
+    CHECK(st.sample_gaps == g0 + 1 && st.last_gap_us >= 290000.0, "one gap counted, %.0f us late",
+          st.last_gap_us);
+    uint8_t key[32];
+    errno = 0;
+    CHECK(vs_engine_read(e, key, sizeof(key), 0) <= 0, "no output while startup tests rerun");
+    CHECK(wait_state(e, VS_STATE_OK, 8000, &st) && st.reasons == 0, "recovers after the gap (0x%x)",
+          st.reasons);
+
+    CHECK(vs_engine_set_fault(e, VS_FAULT_STALL, 50) == 0, "inject a 50 ms stall");
+    sleep_ms(400);
+    vs_engine_get_status(e, &st);
+    CHECK(st.state == VS_STATE_OK && st.sample_gaps == g0 + 1, "stall within the buffer: no gap (state %s)",
+          vs_state_name(st.state));
+
+    CHECK(vs_engine_set_fault(e, VS_FAULT_LASER, 0.001) == 0, "gap test: weak laser");
+    CHECK(wait_state(e, VS_STATE_FAILED, 8000, &st), "gap test: FAILED");
+    CHECK(vs_engine_set_fault(e, VS_FAULT_STALL, 300) == 0, "stall while failed");
+    sleep_ms(800);
+    vs_engine_get_status(e, &st);
+    CHECK(st.state == VS_STATE_FAILED && st.sample_gaps == g0 + 2, "a gap never clears a failure (state %s)",
+          vs_state_name(st.state));
+
+    CHECK(vs_engine_set_fault(e, VS_FAULT_STALL, 0.0) == -1 && errno == EINVAL, "stall 0 rejected");
+    CHECK(vs_engine_set_fault(e, VS_FAULT_STALL, 5000.0) == -1 && errno == EINVAL, "stall 5 s rejected");
+    vs_engine_destroy(e);
+    free(seed);
+}
+
 int main(void)
 {
     printf("VacuumSeed tests\n");
@@ -346,6 +412,7 @@ int main(void)
     test_health_behaviour();
     test_entropy_model();
     test_engine();
+    test_sample_gap();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

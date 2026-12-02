@@ -91,7 +91,7 @@
   #key.refused { color: var(--bad); font-weight: 600; }
 
   .checks {
-    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 12px;
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0 12px;
     margin: 8px 0 2px; padding-top: 8px; border-top: 1px solid var(--grat); font-size: 14px;
   }
   .checks dt { color: var(--muted); font-size: 13px; }
@@ -169,6 +169,7 @@
           <button data-fault="interference" data-value="0.1">Add 50 Hz mains pickup<span>Noise is no longer white</span></button>
           <button data-fault="saturation" data-value="3">Overdrive the amplifier<span>The ADC clips at both ends</span></button>
           <button id="stressBtn">Load every CPU<span>Low-priority busy loops: does the sampler keep its period?</span></button>
+          <button id="stallBtn" data-fault="stall" data-value="50">Stall the sampler for 50 ms<span id="stallNote">Longer than the ADC buffer: samples are lost</span></button>
           <button class="repair" id="repairBtn">Repair and rerun startup tests</button>
         </div>
       </div>
@@ -185,11 +186,12 @@ const REASONS = {
   "low-quantum-entropy": "too little quantum noise is left (physical model)",
   "correlated-noise": "the noise is no longer white (classical pickup)",
   "adc-saturation": "the ADC is clipping",
-  "extractor-selftest": "the extractor self-test failed"
+  "extractor-selftest": "the extractor self-test failed",
+  "sample-gap": "the sampler woke up too late and samples were lost"
 };
 const hist = { el: $("hist") }, trend = { el: $("trend") };
 const history = [];
-let last = null, stress = false;
+let last = null, stress = false, seenGaps = null, gapAt = 0;
 
 function setupCanvas(c) {
   const dpr = window.devicePixelRatio || 1;
@@ -291,10 +293,17 @@ function render(s) {
     k.className = "refused";
     k.textContent = "Key withdrawn: the source failed after it was issued. Generate a new one after repair.";
   }
-  $("stateTitle").textContent = { OK: "Healthy", DEGRADED: "Degraded", FAILED: "Stopped: no output", STARTUP: "Starting" }[s.state] || s.state;
+  const gap = s.state === "STARTUP" && (s.reasons || "").includes("sample-gap");
+  if (seenGaps !== null && s.sample_gaps > seenGaps) { gapAt = Date.now(); }
+  seenGaps = s.sample_gaps;
+  const recentGap = Date.now() - gapAt < 4000;
+  const bufMs = Math.round(s.adc_buffer_us / 1000);
+  $("stateTitle").textContent = gap ? "Restarting" : { OK: "Healthy", DEGRADED: "Degraded", FAILED: "Stopped: no output", STARTUP: "Starting" }[s.state] || s.state;
   $("stateWhy").textContent = s.state === "FAILED" ? "Because " + why + ". Repair, then reset."
     : s.state === "DEGRADED" ? "Less quantum noise: output rate reduced to stay safe"
+    : gap ? "Samples were lost: the sampler woke up " + (s.last_gap_us / 1000).toFixed(0) + " ms late, more than the " + bufMs + " ms ADC buffer holds. Rerunning startup tests"
     : s.state === "STARTUP" ? "Running startup health tests on " + s.est_window + " samples"
+    : recentGap ? "Startup tests passed again after the lost samples. Keys are available on /dev/qrng"
     : "All checks pass. Keys are available on /dev/qrng";
   $("nwin").textContent = s.est_window;
   $("rModel").innerHTML = bits(s.h_model);
@@ -314,7 +323,13 @@ function render(s) {
     chk("NIST proportion test", r.includes("proportion"), s.apt_failures + " failures, limit " + s.apt_cutoff + " in " + s.apt_window) +
     chk("Whiteness", r.includes("correlated"), "ρ1 " + (Math.abs(s.rho1) < 0.0005 ? 0 : s.rho1).toFixed(3) + ", limit " + s.rho_limit.toFixed(3)) +
     chk("Clipping", r.includes("saturation"), (s.clip * 100).toFixed(3) + " % of samples") +
-    chk("Quantum share", r.includes("low-quantum"), "σq " + s.sigma_q.toFixed(3) + " of σ " + s.sigma_tot.toFixed(3));
+    chk("Quantum share", r.includes("low-quantum"), "σq " + s.sigma_q.toFixed(3) + " of σ " + s.sigma_tot.toFixed(3)) +
+    chk("Sample continuity", r.includes("sample-gap") || recentGap, s.sample_gaps === 0 ? "no gaps, buffer " + bufMs + " ms"
+      : s.sample_gaps + (s.sample_gaps === 1 ? " gap" : " gaps") + ", last " + (s.last_gap_us / 1000).toFixed(0) + " ms late");
+  const stallMs = Math.min(1000, Math.max(50, 2 * bufMs));
+  $("stallBtn").dataset.value = stallMs;
+  $("stallBtn").firstChild.textContent = "Stall the sampler for " + stallMs + " ms";
+  $("stallNote").textContent = "Longer than the " + bufMs + " ms ADC buffer: samples are lost";
   const demo = !!s.demo;
   document.querySelectorAll(".faults button").forEach((b) => { b.disabled = !demo; });
   if (!demo) { $("demoNote").textContent = "Fault injection is off. Start qrngd with -D to enable it."; }

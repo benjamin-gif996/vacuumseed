@@ -10,6 +10,7 @@ void vs_config_defaults(vs_config_t *c)
     c->e_max_sigmas    = 5.0;
     c->sample_rate     = 200000.0;
     c->period_us       = 2000;
+    c->adc_buffer_us   = 16000;
     c->alpha_log2      = 40.0;
     c->apt_window      = 512;
     c->est_window      = 65536;

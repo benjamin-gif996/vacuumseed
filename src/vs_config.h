@@ -1,5 +1,5 @@
 /*
- * VacuumSeed: health-tested, quantum-grade entropy service for QNX 8.0
+ * VacuumSeed: fail-closed quantum entropy service for QNX 8.0
  * Configuration of the noise model, health tests, extraction and scheduling.
  * SPDX-License-Identifier: MIT
  */
@@ -25,6 +25,7 @@ typedef struct vs_config {
     /* Sampling cadence. batch = sample_rate * period_us / 1e6 */
     double   sample_rate;       /* simulated samples per second (200000) */
     unsigned period_us;         /* sampler period, multiple of the tick (2000) */
+    unsigned adc_buffer_us;     /* ADC buffer depth: a later wake-up loses samples (16000) */
 
     /* NIST SP 800-90B continuous health tests */
     double   alpha_log2;        /* -log2 of the false positive rate (40: 24/7 use) */

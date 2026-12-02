@@ -4,6 +4,7 @@
  *   qrngctl read [bytes]
  *   qrngctl fault laser|saturation|interference VALUE
  *   qrngctl fault stuck
+ *   qrngctl fault stall MS (the sampler oversleeps once)
  *   qrngctl repair        (clear faults and reset)
  *   qrngctl reset
  * SPDX-License-Identifier: MIT
@@ -58,6 +59,12 @@ static int cmd_status(void)
     printf("real time        period %.0f us, lateness max %.1f us (all time %.1f), misses %llu, rt %s\n",
            st.period_us, st.lateness_max_us, st.lateness_max_all_us,
            (unsigned long long)st.deadline_misses, st.rt_policy_ok ? "yes" : "no");
+    printf("continuity       ADC buffer %.0f ms, sample gaps %llu",
+           st.adc_buffer_us / 1000.0, (unsigned long long)st.sample_gaps);
+    if (st.sample_gaps) {
+        printf(" (last: sampler %.1f ms late)", st.last_gap_us / 1000.0);
+    }
+    printf("\n");
     return 0;
 }
 
@@ -136,6 +143,8 @@ int main(int argc, char **argv)
             cmd.fault = VS_FAULT_SATURATION;
         } else if (strcmp(argv[2], "interference") == 0) {
             cmd.fault = VS_FAULT_INTERFERENCE;
+        } else if (strcmp(argv[2], "stall") == 0) {
+            cmd.fault = VS_FAULT_STALL;
         } else {
             fprintf(stderr, "unknown fault %s\n", argv[2]);
             return 2;

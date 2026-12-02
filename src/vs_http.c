@@ -61,7 +61,8 @@ int vs_status_json(const vs_status_t *st, char *buf, size_t len)
         "\"rct_cutoff\":%u,\"apt_cutoff\":%u,\"apt_window\":%u,\"est_window\":%u,"
         "\"extract_ratio\":%.4f,\"out_rate\":%.1f,"
         "\"period_us\":%.0f,\"late_us\":%.1f,\"late_max_us\":%.1f,\"late_max_all_us\":%.1f,"
-        "\"deadline_misses\":%llu,\"uptime\":%.1f,"
+        "\"deadline_misses\":%llu,\"adc_buffer_us\":%.0f,\"sample_gaps\":%llu,\"last_gap_us\":%.1f,"
+        "\"uptime\":%.1f,"
         "\"samples\":%llu,\"windows\":%llu,\"rct_failures\":%llu,\"apt_failures\":%llu,"
         "\"bytes_out\":%llu,\"bytes_read\":%llu,\"blocks_dropped\":%llu,\"hist\":[",
         os, host, vs_state_name(st->state), reasons, st->faults, st->demo_enabled,
@@ -72,7 +73,8 @@ int vs_status_json(const vs_status_t *st, char *buf, size_t len)
         st->rct_cutoff, st->apt_cutoff, st->apt_window, st->est_window,
         st->extract_ratio, st->out_rate,
         st->period_us, st->lateness_last_us, st->lateness_max_us, st->lateness_max_all_us,
-        (unsigned long long)st->deadline_misses, st->uptime_s,
+        (unsigned long long)st->deadline_misses, st->adc_buffer_us,
+        (unsigned long long)st->sample_gaps, st->last_gap_us, st->uptime_s,
         (unsigned long long)st->samples, (unsigned long long)st->windows,
         (unsigned long long)st->rct_failures, (unsigned long long)st->apt_failures,
         (unsigned long long)st->bytes_out, (unsigned long long)st->bytes_read,
@@ -270,9 +272,10 @@ static void handle(http_ctx_t *c, int fd)
         unsigned f = strcmp(type, "laser") == 0 ? VS_FAULT_LASER :
                      strcmp(type, "stuck") == 0 ? VS_FAULT_STUCK :
                      strcmp(type, "saturation") == 0 ? VS_FAULT_SATURATION :
-                     strcmp(type, "interference") == 0 ? VS_FAULT_INTERFERENCE : 0;
+                     strcmp(type, "interference") == 0 ? VS_FAULT_INTERFERENCE :
+                     strcmp(type, "stall") == 0 ? VS_FAULT_STALL : 0;
         if (!f) {
-            respond_json(fd, 400, "{\"error\":\"type must be laser|stuck|saturation|interference\"}");
+            respond_json(fd, 400, "{\"error\":\"type must be laser|stuck|saturation|interference|stall\"}");
             return;
         }
         if (vs_engine_set_fault(c->engine, f, strtod(v, NULL)) != 0) {

@@ -28,6 +28,8 @@ enum {
     VS_REASON_CORRELATION = 1u << 3,  /* classical pickup: noise not white */
     VS_REASON_SATURATION  = 1u << 4,  /* ADC clipping limits entropy */
     VS_REASON_SELFTEST    = 1u << 5,  /* power-on extractor self-test failed */
+    VS_REASON_SAMPLE_GAP  = 1u << 6,  /* sampler overran the ADC buffer: samples lost,
+                                         startup tests rerun (not latched) */
 };
 
 #define VS_HIST_BINS 64
@@ -60,9 +62,11 @@ typedef struct vs_status {
     double   extract_ratio;     /* output bits per raw bit, last block */
     double   out_rate;          /* extracted bytes per second, last window */
     double   period_us;
+    double   adc_buffer_us;     /* wake-ups later than this lose samples */
     double   lateness_last_us;
     double   lateness_max_us;   /* worst wake-up lateness, last window */
     double   lateness_max_all_us;
+    double   last_gap_us;       /* lateness of the last wake-up that lost samples */
     double   uptime_s;
     uint64_t samples;
     uint64_t windows;
@@ -71,7 +75,8 @@ typedef struct vs_status {
     uint64_t bytes_out;
     uint64_t bytes_read;
     uint64_t blocks_dropped;
-    uint64_t deadline_misses;
+    uint64_t deadline_misses;   /* wake-ups more than one period late */
+    uint64_t sample_gaps;       /* wake-ups late enough to lose samples */
     uint32_t hist[VS_HIST_BINS];
 } vs_status_t;
 

@@ -17,6 +17,8 @@ enum {
     VS_FAULT_STUCK        = 1u << 1, /* ADC output frozen */
     VS_FAULT_SATURATION   = 1u << 2, /* amplifier gain too high: value = gain factor */
     VS_FAULT_INTERFERENCE = 1u << 3, /* 50 Hz pickup: value = amplitude (normalised units) */
+    VS_FAULT_STALL        = 1u << 4, /* the sampler oversleeps once: value = delay in ms.
+                                        Handled by the engine, not by the source. */
 };
 
 typedef struct vs_fault_params {

@@ -38,11 +38,16 @@ static void *monitor_main(void *arg)
         if (st.state != last_state || st.reasons != last_reasons) {
             char why[256];
             vs_reasons_str(st.reasons, why, sizeof(why));
+            char gap[96] = "";
+            if (st.reasons & VS_REASON_SAMPLE_GAP) {
+                snprintf(gap, sizeof(gap), " (sampler %.1f ms late, ADC buffer %.0f ms)",
+                         st.last_gap_us / 1000.0, st.adc_buffer_us / 1000.0);
+            }
             vs_log(st.state == VS_STATE_FAILED ? VS_LOG_ERROR
-                   : st.state == VS_STATE_DEGRADED ? VS_LOG_WARNING : VS_LOG_NOTICE,
-                   "state %s -> %s%s%s, min-entropy model %.2f, NIST %.2f, used %.2f bits/sample",
+                   : st.state == VS_STATE_DEGRADED || gap[0] ? VS_LOG_WARNING : VS_LOG_NOTICE,
+                   "state %s -> %s%s%s%s, min-entropy model %.2f, NIST %.2f, used %.2f bits/sample",
                    last_state == UINT32_MAX ? "none" : vs_state_name(last_state),
-                   vs_state_name(st.state), st.reasons ? ": " : "", st.reasons ? why : "",
+                   vs_state_name(st.state), st.reasons ? ": " : "", st.reasons ? why : "", gap,
                    st.h_model, st.h_mcv, st.h_used);
             last_state = st.state;
             last_reasons = st.reasons;
@@ -100,6 +105,8 @@ static void usage(const char *argv0)
 #endif
         "  -u uid       drop to this user id after setup\n"
         "  -f secs      stir 32 extracted bytes into /dev/random every secs seconds\n"
+        "  -B ms        ADC buffer depth (default 16): a sampler wake-up later than this\n"
+        "               loses samples and reruns the startup tests\n"
         "  -h           this help\n", argv0);
 }
 
@@ -112,9 +119,10 @@ int main(int argc, char **argv)
     const char *dev = "/dev/qrng";
     int demo = 0;
     long drop_uid = -1;
+    long buffer_ms = -1;
     int opt;
 
-    while ((opt = getopt(argc, argv, "p:a:Ds:r:d:u:f:h")) != -1) {
+    while ((opt = getopt(argc, argv, "p:a:Ds:r:d:u:f:B:h")) != -1) {
         switch (opt) {
         case 'p': port = atoi(optarg); break;
         case 'a': addr = optarg; break;
@@ -124,6 +132,7 @@ int main(int argc, char **argv)
         case 'd': dev = optarg; break;
         case 'u': drop_uid = strtol(optarg, NULL, 10); break;
         case 'f': g_feed_secs = (int)strtol(optarg, NULL, 10); break;
+        case 'B': buffer_ms = strtol(optarg, NULL, 10); break;
         default: usage(argv[0]); return opt == 'h' ? 0 : 2;
         }
     }
@@ -138,6 +147,13 @@ int main(int argc, char **argv)
 
     vs_config_t cfg;
     vs_config_defaults(&cfg);
+    if (buffer_ms >= 0) {
+        if (buffer_ms * 1000 < 2L * (long)cfg.period_us || buffer_ms > 60000) {
+            fprintf(stderr, "qrngd: -B must be between %u and 60000 ms\n", 2 * cfg.period_us / 1000);
+            return 2;
+        }
+        cfg.adc_buffer_us = (unsigned)(buffer_ms * 1000);
+    }
     const unsigned n_bits = cfg.block_samples * cfg.adc_bits;
     const size_t seed_len = vs_toeplitz_seed_bytes(n_bits, n_bits);
     uint8_t *seed = malloc(seed_len);
@@ -203,9 +219,9 @@ int main(int argc, char **argv)
     vs_status_t st;
     vs_engine_get_status(e, &st);
     printf("qrngd: claimed min-entropy %.1f bits/sample, RCT cutoff %u, APT cutoff %u/%u, "
-           "fail-closed floor %.1f bits/sample%s\n",
+           "fail-closed floor %.1f bits/sample, ADC buffer %.0f ms%s\n",
            st.h_claim, st.rct_cutoff, st.apt_cutoff, st.apt_window, st.h_floor,
-           demo ? ", DEMO fault injection ENABLED" : "");
+           st.adc_buffer_us / 1000.0, demo ? ", DEMO fault injection ENABLED" : "");
     fflush(stdout);
 
     vs_log_init("vacuumseed");
