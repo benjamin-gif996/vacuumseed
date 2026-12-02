@@ -289,7 +289,7 @@ function render(s) {
   const k = $("key");
   if (s.state === "FAILED" && k.textContent && k.className === "") {
     k.className = "refused";
-    k.textContent = "The source failed: the key above was withdrawn. Generate a new one after repair.";
+    k.textContent = "Key withdrawn: the source failed after it was issued. Generate a new one after repair.";
   }
   $("stateTitle").textContent = { OK: "Healthy", DEGRADED: "Degraded", FAILED: "Stopped: no output", STARTUP: "Starting" }[s.state] || s.state;
   $("stateWhy").textContent = s.state === "FAILED" ? "Because " + why + ". Repair, then reset."
