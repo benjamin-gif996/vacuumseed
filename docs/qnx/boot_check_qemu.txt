@@ -1,0 +1,88 @@
+===== VacuumSeed boot check =====
+Tue Dec  1 23:54:03 UTC 2026
+QNX qnxvm 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+--- unit and integration tests
+VacuumSeed tests
+  sampler: 4106 periods of 2000 us, 21 missed, worst lateness 15346 us, rt priority granted
+71 passed, 0 failed
+vs_tests exit code: 0
+--- start qrngd with demo controls
+qrngd: provisioned a new extractor seed in /data/vacuumseed/vacuumseed.seed
+qrngd: serving /dev/qrng
+qrngd: dashboard on http://0.0.0.0:8080/
+qrngd: claimed min-entropy 9.9 bits/sample, RCT cutoff 6, APT cutoff 12/512, fail-closed floor 6.0 bits/sample, DEMO fault injection ENABLED
+qrngd: state none -> STARTUP, min-entropy model 0.00, NIST 0.00, used 0.00 bits/sample
+qrngd: state STARTUP -> OK, min-entropy model 9.93, NIST 9.24, used 9.24 bits/sample
+crw-r--r--  1 root root 0,   1 2026-12-01 23:54 /dev/qrng
+state            OK (reasons 0x0, faults 0x0)
+min-entropy      model 9.93 | NIST MCV 9.25 | clipping 13.27 -> used 9.25 bits/sample
+noise            total 0.1997, quantum 0.1904, classical 0.0600 (normalised)
+whiteness        rho1 -0.0049 (limit 0.0234)
+health tests     RCT cutoff 6, APT cutoff 12/512, failures 0/0
+output           225.5 kB/s, ratio 0.750, 841472 bytes produced
+real time        period 2000 us, lateness max 1837.9 us (all time 2796.3), misses 2, rt yes
+--- 32 random bytes from /dev/qrng
+9f246cd4d023cc81c8f6a0eb2d889bce1e8ae227c1d98fcaa2ee0a7fc47a0d6c
+--- fault: laser at 0.1 %
+qrngd: state OK -> DEGRADED, min-entropy model 9.70, NIST 8.69, used 8.69 bits/sample
+qrngd: state DEGRADED -> FAILED: low-quantum-entropy, min-entropy model 0.00, NIST 7.78, used 0.00 bits/sample
+state            FAILED (reasons 0x4, faults 0x1)
+min-entropy      model 4.95 | NIST MCV 7.82 | clipping 13.27 -> used 4.95 bits/sample
+noise            total 0.0603, quantum 0.0060, classical 0.0600 (normalised)
+whiteness        rho1 -0.0038 (limit 0.0234)
+health tests     RCT cutoff 6, APT cutoff 12/512, failures 0/0
+output           0.0 kB/s, ratio 0.703, 950372 bytes produced
+real time        period 2000 us, lateness max 793.0 us (all time 4153.0), misses 8, rt yes
+read: Input/output error (entropy source failed: fail closed)
+read exit code: 1
+--- repair
+qrngd: state FAILED -> STARTUP, min-entropy model 4.95, NIST 7.82, used 4.95 bits/sample
+qrngd: state STARTUP -> OK, min-entropy model 9.92, NIST 9.28, used 9.28 bits/sample
+state            OK (reasons 0x0, faults 0x0)
+min-entropy      model 9.94 | NIST MCV 9.27 | clipping 13.27 -> used 9.27 bits/sample
+noise            total 0.2000, quantum 0.1908, classical 0.0600 (normalised)
+whiteness        rho1 0.0091 (limit 0.0234)
+health tests     RCT cutoff 6, APT cutoff 12/512, failures 0/0
+output           223.1 kB/s, ratio 0.751, 1476821 bytes produced
+real time        period 2000 us, lateness max 1278.0 us (all time 4725.5), misses 23, rt yes
+--- real time under load: two busy loops at the default priority
+state            OK (reasons 0x0, faults 0x0)
+min-entropy      model 9.93 | NIST MCV 9.24 | clipping 13.27 -> used 9.24 bits/sample
+noise            total 0.1992, quantum 0.1900, classical 0.0600 (normalised)
+whiteness        rho1 0.0020 (limit 0.0234)
+health tests     RCT cutoff 6, APT cutoff 12/512, failures 0/0
+output           219.9 kB/s, ratio 0.747, 4174262 bytes produced
+real time        period 2000 us, lateness max 0.0 us (all time 4725.5), misses 40, rt yes
+--- system log (slog2)
+Dec 01 23:54:16.563              vacuumseed.630786               events*     0  state none -> STARTUP, min-entropy model 0.00, NIST 0.00, used 0.00 bits/sample
+Dec 01 23:54:16.970              vacuumseed.630786               events      0  state STARTUP -> OK, min-entropy model 9.93, NIST 9.24, used 9.24 bits/sample
+Dec 01 23:54:20.812              vacuumseed.630786               events      0  state OK -> DEGRADED, min-entropy model 9.70, NIST 8.69, used 8.69 bits/sample
+Dec 01 23:54:21.217              vacuumseed.630786               events      0  state DEGRADED -> FAILED: low-quantum-entropy, min-entropy model 0.00, NIST 7.78, used 0.00 bits/sample
+Dec 01 23:54:23.947              vacuumseed.630786               events      0  state FAILED -> STARTUP, min-entropy model 4.95, NIST 7.82, used 4.95 bits/sample
+Dec 01 23:54:24.253              vacuumseed.630786               events      0  state STARTUP -> OK, min-entropy model 9.92, NIST 9.28, used 9.28 bits/sample
+--- process
+     pid tid name                         prio STATE          Blocked                     
+  630786   1 data/vacuumseed/qrngd         10r SIGWAITINFO                                
+  630786   2 data/vacuumseed/qrngd         20f RUNNING                                    
+  630786   3 data/vacuumseed/qrngd         40f NANOSLEEP                                  
+  630786   4 data/vacuumseed/qrngd         10r RECEIVE        1                           
+  630786   5 data/vacuumseed/qrngd         10r RECEIVE        1                           
+  630786   6 data/vacuumseed/qrngd         10r REPLY          188432                      
+  630786   7 data/vacuumseed/qrngd         10r NANOSLEEP                                  
+  630786   8 data/vacuumseed/qrngd         10r RECEIVE        1                           
+  630786   9 data/vacuumseed/qrngd         10r RECEIVE        1                           
+--- codelab: /dev/noise (docs/CODELAB.md, step 7)
+cr--r--r--  1 root root 0,   1 2026-12-01 23:54 /dev/noise
+ 75 57 7a f8 13 34 cd 5e ae f0 e9 99 e4 1c 88 b5
+ f2 13 b0 0c 57 fc 74 f2 81 71 52 34 26 7a 56 53
+OK: 572672 samples tested, 0 failures, cutoff 6
+head: /dev/noise: Input/output error
+FAILED: 881664 samples tested, 1162 failures, cutoff 6
+--- network
+	inet 10.0.2.15 netmask 0xffffff00 broadcast 10.0.2.255
+tcp4           0      0 *.8080                 *.*                    LISTEN     
+===== done =====
+qrngd: state OK -> DEGRADED, min-entropy model 9.67, NIST 8.62, used 8.62 bits/sample
+qrngd: state DEGRADED -> FAILED: low-quantum-entropy, min-entropy model 4.57, NIST 7.84, used 4.57 bits/sample
+qrngd: state FAILED -> STARTUP, min-entropy model 5.24, NIST 7.86, used 5.24 bits/sample
+qrngd: state STARTUP -> OK, min-entropy model 9.95, NIST 9.22, used 9.22 bits/sample

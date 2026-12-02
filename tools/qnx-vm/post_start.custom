@@ -1,0 +1,8 @@
+# Append to local/snippets/post_start.custom of the mkqnximage directory.
+# Starts the serial port and runs the VacuumSeed boot check in the background;
+# the hypervisor records COM1 in a file on the host.
+if [ -x /data/vacuumseed/qrngd ]; then
+    devc-ser8250 -e -b115200 0x3f8,4
+    waitfor /dev/ser1 5
+    /data/vacuumseed/boot_check.sh > /dev/ser1 2>&1 &
+fi

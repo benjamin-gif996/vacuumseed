@@ -1,0 +1,9 @@
+# local/snippets/data_files.custom for mkqnximage
+# Adds the VacuumSeed binaries to the data partition (/data/vacuumseed).
+# Replace REPO with the absolute path of this repository on the host.
+[uid=0 gid=0 type=dir dperms=755] vacuumseed
+[uid=0 gid=0 perms=755] vacuumseed/qrngd=REPO/build/qnx-x86_64/qrngd
+[uid=0 gid=0 perms=755] vacuumseed/qrngctl=REPO/build/qnx-x86_64/qrngctl
+[uid=0 gid=0 perms=755] vacuumseed/vs_tests=REPO/build/qnx-x86_64/vs_tests
+[uid=0 gid=0 perms=755] vacuumseed/noise_rm=REPO/build/qnx-x86_64/noise_rm
+[uid=0 gid=0 perms=755] vacuumseed/boot_check.sh=REPO/tools/qnx_boot_check.sh

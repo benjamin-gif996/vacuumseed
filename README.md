@@ -1,69 +1,92 @@
 # VacuumSeed
 
-Health-tested, quantum-grade randomness for QNX 8.0, served as `/dev/qrng`.
-VacuumSeed checks its entropy source against physics every 2 ms, and when the
-physics breaks it stops issuing random numbers instead of silently issuing weak keys.
+**Quantum-grade randomness for QNX 8.0 that checks its noise source against physics every 2 ms, and stops issuing keys the moment the physics breaks.**
 
-![Dashboard](docs/dashboard.png)
+VacuumSeed serves random bytes as `/dev/qrng`, a QNX resource manager. Behind it runs the full chain a certifiable entropy source needs: NIST SP 800-90B health tests on every sample, a physical model of the quantum noise, a Toeplitz extractor, and fail-closed semantics. When the source can no longer be trusted, `read()` returns `EIO` instead of weak keys.
+
+![The dashboard, served by qrngd on QNX 8.0, after the laser was dimmed to 0.1 %](docs/qnx/dashboard-on-qnx-failed.png)
+
+*Served by qrngd on QNX 8.0. The laser has been dimmed to 0.1 %: the NIST statistical estimate still reports 7.8 bits per sample, the physical model reports 4.9, and VacuumSeed refuses to issue the key.*
 
 ## The problem
 
-Vehicles, medical devices and industrial controllers generate secret keys all the
-time: V2X certificates, TLS sessions for over-the-air updates, secure boot,
-and soon post-quantum key pairs. Every one of those keys is only as good as the
-random numbers behind it. Embedded systems are known to boot with too little
-entropy, and a hardware noise source can degrade without anyone noticing:
-a weak laser, a frozen ADC, mains pickup, a saturated amplifier.
+Vehicles, medical devices and industrial controllers generate secret keys all the time: V2X certificates, TLS sessions for over-the-air updates, secure boot, and soon post-quantum key pairs. Every key is only as good as the random numbers behind it. Embedded systems often boot with too little entropy, and a hardware noise source can degrade without anyone noticing: a dimming laser, a frozen ADC, mains pickup, a saturated amplifier.
 
-The usual defence is a set of statistical health tests. They are necessary, but
-they cannot tell quantum noise from classical noise: classical electronic noise
-looks perfectly random to a statistical test, yet an attacker who can model it
-can predict it.
+The usual defence is a set of statistical health tests. They are necessary, but they cannot tell quantum noise from classical noise. Classical electronic noise looks perfectly random to a statistical test, yet an attacker who can model it can predict it.
 
 ## What VacuumSeed does
 
-VacuumSeed models a quantum random number generator based on balanced homodyne
-detection of the vacuum, the physical setup used by many QRNGs, and runs the
-complete chain a certifiable entropy service needs, in real time, on QNX:
+VacuumSeed models a quantum random number generator based on balanced homodyne detection of the vacuum, the setup many QRNGs use, and runs the whole processing chain in real time on QNX.
 
-1. **Raw source.** ADC samples of the measured vacuum quadrature: quantum shot
-   noise plus classical electronic noise. In this repository the front end is
-   simulated, with injectable physical faults, and recorded data can be
-   replayed with `-r`.
-2. **NIST SP 800-90B continuous health tests** on every raw sample: the
-   Repetition Count Test and the Adaptive Proportion Test, with cutoffs derived
-   from the claimed entropy and a false-positive rate of 2^-40 for 24/7 use.
+```mermaid
+flowchart LR
+    A["ADC samples<br/>quantum + classical noise"] --> B["SP 800-90B health tests<br/>every sample"]
+    B --> C["Three min-entropy estimates<br/>every 65,536 samples"]
+    C --> D["Toeplitz extractor<br/>rate follows entropy"]
+    D --> E["/dev/qrng<br/>read() or EIO"]
+    B -- failure --> F["FAILED<br/>fail closed"]
+    C -- below floor --> F
+    F --> E
+```
+
+1. **Raw source.** ADC samples of the measured vacuum quadrature: quantum shot noise plus classical electronic noise. In this repository the optical front end is simulated, with injectable physical faults, and recorded data can be replayed with `-r`.
+2. **NIST SP 800-90B continuous health tests** on every sample: the Repetition Count Test and the Adaptive Proportion Test, with cutoffs derived from the claimed entropy and a false-alarm rate of 2^-40 for round-the-clock use.
 3. **Three independent min-entropy estimates** on every window of 65,536 samples:
-   - the **physical model**: conditional min-entropy given the classical noise,
-     the quantity that actually matters to an adversary;
+   - the **physical model**: conditional min-entropy given the classical noise, the quantity that matters to an adversary;
    - the **NIST SP 800-90B Most Common Value estimate**, model free;
    - a **saturation bound** from clipped samples.
 
-   The smallest one drives extraction. A whiteness check (lag-1
-   autocorrelation) catches classical pickup that would otherwise inflate the
-   estimate.
-4. **Toeplitz hashing extractor** (two-universal, Leftover Hash Lemma): each
-   block of 512 samples yields `512 x H_min - 128` bits, so the output is
-   within 2^-64 of uniform. The output rate adapts to the measured entropy.
-5. **Fail closed.** Any health-test failure, entropy below the floor, or
-   correlated noise latches the service into `FAILED`. Reads of `/dev/qrng`
-   then return `EIO` until an operator repairs the source and the startup tests
-   pass again.
+   The lowest one drives extraction. A whiteness check (lag-1 autocorrelation) catches classical pickup that would otherwise inflate the estimate.
+4. **Toeplitz hashing extractor** (two-universal, Leftover Hash Lemma): each block of 512 samples yields `512 x H_min - 128` bits, within 2^-64 of uniform. The output rate follows the measured entropy.
+5. **Fail closed.** A health-test failure, entropy below the floor or correlated noise latches the service into `FAILED`. Reads of `/dev/qrng` return `EIO` until an operator repairs the source and the startup tests pass again. Every state change is recorded in the QNX system logger.
+
+## Running on QNX 8.0
+
+Built with `qcc` from QNX SDP 8.0 and run on a QNX 8.0 x86_64 image generated by `mkqnximage`. A boot script runs the whole check on the target and writes it to the serial port. Selected lines, otherwise unedited ([full log](docs/qnx/boot_check_qemu.txt)):
+
+```text
+QNX qnxvm 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+--- unit and integration tests
+[...]
+71 passed, 0 failed
+[...]
+--- start qrngd with demo controls
+[...]
+qrngd: serving /dev/qrng
+[...]
+qrngd: state STARTUP -> OK, min-entropy model 9.93, NIST 9.24, used 9.24 bits/sample
+crw-r--r--  1 root root 0,   1 2026-12-01 23:54 /dev/qrng
+[...]
+--- 32 random bytes from /dev/qrng
+9f246cd4d023cc81c8f6a0eb2d889bce1e8ae227c1d98fcaa2ee0a7fc47a0d6c
+--- fault: laser at 0.1 %
+[...]
+qrngd: state DEGRADED -> FAILED: low-quantum-entropy, min-entropy model 0.00, NIST 7.78, used 0.00 bits/sample
+[...]
+read: Input/output error (entropy source failed: fail closed)
+[...]
+--- repair
+[...]
+qrngd: state STARTUP -> OK, min-entropy model 9.92, NIST 9.28, used 9.28 bits/sample
+[...]
+--- system log (slog2)
+[...]
+Dec 01 23:54:21.217              vacuumseed.630786               events      0  state DEGRADED -> FAILED: low-quantum-entropy, min-entropy model 0.00, NIST 7.78, used 0.00 bits/sample
+[...]
+  630786   2 data/vacuumseed/qrngd         20f RUNNING
+  630786   3 data/vacuumseed/qrngd         40f NANOSLEEP
+```
+
+The last two lines are the extractor (`SCHED_FIFO`, priority 20) and the sampler (`SCHED_FIFO`, priority 40, sleeping until its next 2 ms deadline). The same boot check also runs the codelab driver, `/dev/noise`, through the codelab's step 7.
+
+> The run above used QEMU without hardware virtualisation, which emulates every instruction and cannot keep a 2 ms period, so its timing figures are not representative. Real-time measurements need hardware or a hardware-accelerated virtual machine.
 
 ## Why QNX
 
-- **Deterministic sampling.** The sampler runs as a periodic `SCHED_FIFO`
-  thread at priority 40 with absolute-time wake-ups. A physical ADC must be
-  drained on time or samples are lost, and lost samples break the continuity
-  of the health tests. The dashboard shows the worst wake-up delay and missed
-  periods live, and the "Load every CPU" control lets you check that the
-  sampler keeps its period while low-priority threads saturate every core.
-- **A driver that is just a process.** `/dev/qrng` is a QNX resource manager in
-  user space. If it crashes, the kernel and every other process keep running,
-  and the service restarts and reruns its startup tests.
-- **A standard device.** Any application gets keys with `open` and `read`.
-  Diagnostics and control go through `devctl()`, with control commands
-  reserved to callers that opened the device for writing (root by default).
+- **Deterministic sampling.** The sampler is a periodic `SCHED_FIFO` thread at priority 40 with absolute-time wake-ups. A physical ADC must be drained on time or samples are lost, and lost samples break the continuity of the health tests. The dashboard shows the worst wake-up delay and the missed periods live, and "Load every CPU" checks that the sampler keeps its period while low-priority threads saturate every core.
+- **A driver that is just a process.** `/dev/qrng` is a resource manager in user space. If it crashes, the kernel and every other process keep running, and the service restarts and reruns its startup tests.
+- **A standard device.** Any application gets keys with `open()` and `read()`. Diagnostics and control go through `devctl()`, with control commands reserved to callers that opened the device for writing (root by default).
+- **Accountable failures.** Every state change, with its reason and the three entropy figures, goes to the QNX system logger, so `slog2info` shows when and why output stopped, next to the rest of the system.
 
 ## The demo
 
@@ -71,89 +94,92 @@ Start the daemon with demo controls, open the dashboard, and break the physics:
 
 | Fault | What changes physically | What catches it | Result |
 |---|---|---|---|
-| Dim the laser to 10 % | less quantum noise | physical model | `DEGRADED`, output rate drops |
-| Dim the laser to 0.1 % | almost only classical noise left | physical model, while the NIST estimate still says about 8 bits per sample | `FAILED`, keys refused |
+| Dim the laser to 10 % | less quantum noise | physical model | `DEGRADED`, output slows down |
+| Dim the laser to 0.1 % | almost only classical noise left | physical model, while the NIST estimate still reports about 8 bits per sample | `FAILED`, keys refused |
 | Freeze the ADC | constant samples | NIST repetition test | `FAILED` within 6 samples |
 | Add 50 Hz mains pickup | noise no longer white | whiteness check | `FAILED` |
 | Overdrive the amplifier | ADC clips at both ends | NIST proportion test, saturation bound | `FAILED` |
 | Load every CPU | low-priority busy loops on all cores | sampler timing readouts | period kept |
 
-The second row is the point of the project: statistical tests alone would keep
-issuing keys from a source that has lost almost all of its quantum noise.
+The second row is the point of the project: statistical tests alone would keep issuing keys from a source that has lost almost all of its quantum noise.
 
-## Build
+## Build and run
 
-### Host (Linux or macOS), for development and tests
+### On a Linux or macOS host, for development
 
 ```sh
 make
-make test
-./build/host/qrngd -D -s vacuumseed.seed
-# open http://127.0.0.1:8080/
+make test                                   # 71 checks
+./build/host/qrngd -D -s vacuumseed.seed    # then open http://127.0.0.1:8080/
 ```
 
-### QNX 8.0
+### For QNX 8.0
 
-Install QNX SDP 8.0 (free non-commercial licence through QNX Everywhere), then
-in a terminal where the SDP environment is loaded (`qnxsdp-env.sh` on Linux,
-`qnxsdp-env.bat` on Windows):
+Install QNX SDP 8.0 (free non-commercial licence through QNX Everywhere). In a terminal where the SDP environment is loaded (`source qnxsdp-env.sh` on Linux, `qnxsdp-env.bat` on Windows):
 
 ```sh
 make QNX=1 ARCH=x86_64        # or ARCH=aarch64le for a Raspberry Pi 5
 ```
 
-This builds `build/qnx-x86_64/qrngd`, `qrngctl` and `vs_tests`. Copy them to the
-target (a QNX 8.0 virtual machine created with `mkqnximage`, or a Raspberry Pi 5),
-then on the target, as root:
+This builds `qrngd`, `qrngctl`, `vs_tests` and the codelab's `noise_rm` in `build/qnx-x86_64/`. On Windows, `tools/windows/build_qnx.bat` does the same.
+
+### On a QNX 8.0 virtual machine
+
+`mkqnximage` builds a bootable QNX 8.0 image, and its snippet files add VacuumSeed to it:
 
 ```sh
-./vs_tests                                   # unit and integration tests on QNX
-./qrngd -D -a 0.0.0.0 -s /tmp/vacuumseed.seed &
+mkdir qnxvm && cd qnxvm
+mkqnximage --type=vbox --ssh-ident=none          # or --type=qemu or --type=vmware
+cp REPO/tools/qnx-vm/data_files.custom REPO/tools/qnx-vm/system_files.custom local/snippets/
+cat REPO/tools/qnx-vm/post_start.custom >> local/snippets/post_start.custom
+# replace REPO in local/snippets/data_files.custom with the path of this repository
+mkqnximage --type=vbox --ssh-ident=none --build --run
+```
+
+At every boot the image runs `tools/qnx_boot_check.sh` and writes its output to COM1. To capture it in VirtualBox: `VBoxManage modifyvm qnxvm --uart1 0x3F8 4 --uartmode1 file serial.log`. With plain QEMU, give the guest a recent CPU model (`-cpu max` or `-cpu host`): QNX 8.0 does not boot on QEMU's default `qemu64` CPU.
+
+To run by hand on the target, as root:
+
+```sh
+cd /data/vacuumseed
+./vs_tests
+./qrngd -D -a 0.0.0.0 -s /data/vacuumseed/vacuumseed.seed &
 ./qrngctl status
-./qrngctl read 32                            # 32 random bytes from /dev/qrng
-./qrngctl fault laser 0.001                  # break the physics
-./qrngctl read 32                            # read: Input/output error (fail closed)
+./qrngctl read 32
+./qrngctl fault laser 0.001
+./qrngctl read 32          # Input/output error: fail closed
 ./qrngctl repair
+slog2info | grep vacuumseed
 ```
 
 Then open `http://<target-ip>:8080/` from the host.
 
-`qrngd` options: `-p port` (0 disables HTTP), `-a address`, `-D` demo fault
-injection, `-s seed file`, `-r replay file`, `-d device path`, `-u uid` to drop
-privileges after setup.
+`qrngd` options: `-p port` (0 disables HTTP), `-a address`, `-D` demo fault injection, `-s seed file`, `-r replay file`, `-d device path`, `-u uid` to drop privileges after setup.
 
 ## Evidence of QNX use
 
-- `src/vs_resmgr_qnx.c`: the `/dev/qrng` resource manager: `resmgr_attach`,
-  `iofunc_func_init`, `iofunc_read_verify`, `iofunc_devctl_default`, a dispatch
-  thread pool (`thread_pool_create`), `MsgReply` from the driver's own buffer,
-  `EIO` when failed.
-- `src/vs_devctl.h` and `tools/qrngctl.c`: the `devctl()` protocol
-  (`__DIOF`, `__DIOT`, `__DION`) and its command-line client.
-- `src/vs_engine.c`: the periodic `SCHED_FIFO` sampler and the lower-priority
-  extractor, `clock_nanosleep` with `TIMER_ABSTIME`, lateness accounting.
-- `Makefile`: `make QNX=1` builds with `qcc -Vgcc_ntox86_64` or `-Vgcc_ntoaarch64le`.
+- `src/vs_resmgr_qnx.c`: the `/dev/qrng` resource manager: `resmgr_attach`, `iofunc_func_init`, `iofunc_read_verify`, `iofunc_devctl_default`, a dispatch thread pool (`thread_pool_create`), `MsgReply` from the driver's own buffer, `EIO` once the source has failed.
+- `src/vs_devctl.h` and `tools/qrngctl.c`: the `devctl()` protocol (`__DIOF`, `__DIOT`, `__DION`) and its command-line client.
+- `src/vs_engine.c`: the periodic `SCHED_FIFO` sampler and the lower-priority extractor, `clock_nanosleep` with `TIMER_ABSTIME`, lateness accounting.
+- `src/vs_log.c`: the event log in the QNX system logger (`slog2_register`, `slog2c`).
+- `Makefile`: `make QNX=1` builds with `qcc -Vgcc_ntox86_64` or `-Vgcc_ntoaarch64le` and links `libslog2`.
+- `tools/qnx-vm/` and `tools/qnx_boot_check.sh`: the `mkqnximage` snippets and the on-target check behind [docs/qnx/boot_check_qemu.txt](docs/qnx/boot_check_qemu.txt).
 
 ## Tests
 
-`make test` runs 71 checks: the fast Toeplitz extractor against a bit-by-bit
-reference, linearity and the prefix property; health-test cutoffs against
-values computed independently with SciPy (`tools/verify_model.py`); detection
-of every fault; fail-closed reads; recovery; statistical sanity of 1 MiB of
-output; and refusal of fault injection without demo mode.
+`make test` runs 71 checks, on the host and on QNX: the fast Toeplitz extractor against a bit-by-bit reference, linearity and the prefix property; health-test cutoffs against values computed independently with SciPy (`tools/verify_model.py`); detection of every fault; fail-closed reads; recovery; statistical sanity of 1 MiB of output; and refusal of fault injection without demo mode.
 
-`tools/verify_model.py` recomputes the physical min-entropy by brute force over
-the classical offset and every ADC bin, independently of the C code.
+`tools/verify_model.py` recomputes the physical min-entropy by brute force over the classical offset and every ADC bin, independently of the C code.
+
+## Codelab
+
+[docs/CODELAB.md](docs/CODELAB.md) teaches how to write a fail-closed entropy device on QNX 8.0 in seven steps, from `resmgr_attach()` to a thread pool. Its complete program builds with `make QNX=1` and passes its own step 7 on QNX.
 
 ## Limitations
 
-- The optical front end is simulated. A real QRNG would replace `vs_source.c`
-  with a driver for its ADC, built with the QNX Driver Development Kit; the rest
-  of the chain is unchanged. The simulation PRNG is never used as output.
-- The extractor seed comes from the operating system's random number generator
-  at provisioning and is stored with owner-only permissions.
-- This is a hackathon project, not a certified product. A real deployment would
-  need a full SP 800-90B (or AIS 31) assessment of the physical source.
+- The optical front end is simulated. A real QRNG would replace `src/vs_source.c` with a driver for its ADC; the rest of the chain is unchanged. The simulation's generator never reaches the output.
+- The extractor seed comes from the operating system's random number generator at provisioning and is stored with owner-only permissions.
+- This is a hackathon project, not a certified product. A real deployment would need a full SP 800-90B (or AIS 31) assessment of the physical source.
 
 ## Licence
 
