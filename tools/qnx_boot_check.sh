@@ -37,7 +37,7 @@ kill $B1 $B2
 echo "--- probe: can /dev/qrng feed the QNX random service?"
 head -c 64 /dev/qrng > /dev/random && echo "write to /dev/random: ok" || echo "write to /dev/random: refused"
 echo "--- system log (slog2)"
-slog2info | grep -i vacuumseed | tail -8
+slog2info | grep -i vacuumseed | tail -12
 echo "--- process"
 pidin -p qrngd
 echo "--- codelab: /dev/noise (docs/CODELAB.md, step 7)"
