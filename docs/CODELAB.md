@@ -180,6 +180,21 @@ head -c 32 /dev/noise                # head: /dev/noise: Input/output error
 ./noise_rm status                    # FAILED: ... samples tested, N failures, cutoff 6
 ```
 
+This is the output of those commands on QNX 8.0 (x86_64, an image built with
+`mkqnximage`), copied from the boot check log of the VacuumSeed repository:
+
+```text
+cr--r--r--  1 root root 0,   1 2026-12-01 23:54 /dev/noise
+ 75 57 7a f8 13 34 cd 5e ae f0 e9 99 e4 1c 88 b5
+ f2 13 b0 0c 57 fc 74 f2 81 71 52 34 26 7a 56 53
+OK: 572672 samples tested, 0 failures, cutoff 6
+head: /dev/noise: Input/output error
+FAILED: 881664 samples tested, 1162 failures, cutoff 6
+```
+
+The failure count keeps growing after the freeze because the sampler keeps
+testing the frozen source; the driver stays failed until it is restarted.
+
 You now have a driver that cannot silently hand out bytes from a broken source.
 
 ## Going further
