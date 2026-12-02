@@ -89,7 +89,7 @@ After the check, the image plays `tools/qnx_demo.sh` on the console:
 
 ![The console demo on QNX 8.0 in VMware Workstation](docs/qnx/console-demo-vmware.jpg)
 
-*On the QNX 8.0 console in VMware Workstation: the dimmed laser makes `read()` fail with `EIO`, the system log says why, the repair reruns the startup tests, and a 50 ms sampler stall triggers a sample-gap restart. The `gaps 1` before the stall is a natural one: the Windows host had held the guest back.*
+*On the QNX 8.0 console in VMware Workstation: the dimmed laser makes `read()` fail with `EIO`, the system log says why, the repair reruns the startup tests, and a 50 ms sampler stall triggers a sample-gap restart. The `gaps 1` before the stall comes from the boot check, which runs the same timing fault first.*
 
 **Timing, honestly.** A virtual machine on a Windows laptop is not a real-time platform: the host can stop the whole guest at any moment. During the check, the sampler's worst wake-up delay was about 1 ms per estimation window, also with two busy loops competing at the default priority. In the minute that followed, the host held the guest back twice: the sampler woke up 18 ms late, then 0.70 s late. Both times qrngd reported lost samples and reran its startup tests before issuing anything else (last lines of the log). Hard real-time figures need QNX on bare metal, such as a Raspberry Pi 5 (`make QNX=1 ARCH=aarch64le`), which we did not have.
 
