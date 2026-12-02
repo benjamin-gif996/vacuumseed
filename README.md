@@ -85,6 +85,12 @@ Dec 02 09:16:23.122              vacuumseed.598018               events      0  
 
 The last two lines are the extractor (`SCHED_FIFO`, priority 20) and the sampler (`SCHED_FIFO`, priority 40, sleeping until its next 2 ms deadline). The same boot check runs the codelab driver, `/dev/noise`, through the codelab's step 7, and shows that `qrngd -f 5` stirs extracted bytes into the QNX random service.
 
+After the check, the image plays `tools/qnx_demo.sh` on the console:
+
+![The console demo on QNX 8.0 in VMware Workstation](docs/qnx/console-demo-vmware.jpg)
+
+*On the QNX 8.0 console in VMware Workstation: the dimmed laser makes `read()` fail with `EIO`, the system log says why, the repair reruns the startup tests, and a 50 ms sampler stall triggers a sample-gap restart. The `gaps 1` before the stall is a natural one: the Windows host had held the guest back.*
+
 **Timing, honestly.** A virtual machine on a Windows laptop is not a real-time platform: the host can stop the whole guest at any moment. During the check, the sampler's worst wake-up delay was about 1 ms per estimation window, also with two busy loops competing at the default priority. In the minute that followed, the host held the guest back twice: the sampler woke up 18 ms late, then 0.70 s late. Both times qrngd reported lost samples and reran its startup tests before issuing anything else (last lines of the log). Hard real-time figures need QNX on bare metal, such as a Raspberry Pi 5 (`make QNX=1 ARCH=aarch64le`), which we did not have.
 
 An earlier run of a previous build, in QEMU without hardware virtualisation, is kept in [docs/qnx/boot_check_qemu.txt](docs/qnx/boot_check_qemu.txt); the dashboard screenshots come from that run.
@@ -174,7 +180,7 @@ Then open `http://<target-ip>:8080/` from the host.
 - `src/vs_engine.c`: the periodic `SCHED_FIFO` sampler and the lower-priority extractor, `clock_nanosleep` with `TIMER_ABSTIME`, lateness accounting.
 - `src/vs_log.c`: the event log in the QNX system logger (`slog2_register`, `slog2c`).
 - `Makefile`: `make QNX=1` builds with `qcc -Vgcc_ntox86_64` or `-Vgcc_ntoaarch64le` and links `libslog2`.
-- `tools/qnx-vm/` and `tools/qnx_boot_check.sh`: the `mkqnximage` snippets and the on-target check behind [docs/qnx/boot_check_vmware.txt](docs/qnx/boot_check_vmware.txt).
+- `tools/qnx-vm/`, `tools/qnx_boot_check.sh` and `tools/qnx_demo.sh`: the `mkqnximage` snippets, the on-target check behind [docs/qnx/boot_check_vmware.txt](docs/qnx/boot_check_vmware.txt), and the console demo in [docs/qnx/console-demo-vmware.jpg](docs/qnx/console-demo-vmware.jpg).
 
 ## Tests
 
