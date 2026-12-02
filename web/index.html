@@ -286,6 +286,11 @@ function render(s) {
   }
   const st = $("state"), why = s.reasons ? s.reasons.split(",").map((r) => REASONS[r] || r).join("; ") : "";
   st.className = "state " + ({ OK: "ok", DEGRADED: "warn", FAILED: "bad", STARTUP: "start" }[s.state] || "");
+  const k = $("key");
+  if (s.state === "FAILED" && k.textContent && k.className === "") {
+    k.className = "refused";
+    k.textContent = "The source failed: the key above was withdrawn. Generate a new one after repair.";
+  }
   $("stateTitle").textContent = { OK: "Healthy", DEGRADED: "Degraded", FAILED: "Stopped: no output", STARTUP: "Starting" }[s.state] || s.state;
   $("stateWhy").textContent = s.state === "FAILED" ? "Because " + why + ". Repair, then reset."
     : s.state === "DEGRADED" ? "Less quantum noise: output rate reduced to stay safe"
