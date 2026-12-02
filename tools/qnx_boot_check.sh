@@ -10,7 +10,7 @@ echo "--- unit and integration tests"
 $D/vs_tests
 echo "vs_tests exit code: $?"
 echo "--- start qrngd with demo controls"
-$D/qrngd -D -a 0.0.0.0 -s $D/vacuumseed.seed &
+$D/qrngd -D -f 5 -a 0.0.0.0 -s $D/vacuumseed.seed &
 sleep 4
 ls -l /dev/qrng
 $D/qrngctl status
