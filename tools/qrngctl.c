@@ -1,6 +1,7 @@
 /*
  * qrngctl: command line client for /dev/qrng (QNX).
  *   qrngctl status
+ *   qrngctl state         (one line: state, reasons, entropy, sample gaps)
  *   qrngctl read [bytes]
  *   qrngctl fault laser|saturation|interference VALUE
  *   qrngctl fault stuck
@@ -31,18 +32,66 @@ static const char *state_name(uint32_t s)
     return s < 4 ? n[s] : "UNKNOWN";
 }
 
-static int cmd_status(void)
+/* Same names as vs_reasons_str() in src/vs_engine.c */
+static void reason_names(uint32_t r, char *buf, size_t len)
+{
+    static const struct { uint32_t bit; const char *name; } names[] = {
+        { VS_REASON_RCT,         "repetition-count-test" },
+        { VS_REASON_APT,         "adaptive-proportion-test" },
+        { VS_REASON_LOW_ENTROPY, "low-quantum-entropy" },
+        { VS_REASON_CORRELATION, "correlated-noise" },
+        { VS_REASON_SATURATION,  "adc-saturation" },
+        { VS_REASON_SELFTEST,    "extractor-selftest" },
+        { VS_REASON_SAMPLE_GAP,  "sample-gap" },
+    };
+    size_t used = 0;
+    buf[0] = '\0';
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (r & names[i].bit) {
+            int n = snprintf(buf + used, len - used, "%s%s", used ? "," : "", names[i].name);
+            if (n < 0 || (size_t)n >= len - used) {
+                break;
+            }
+            used += (size_t)n;
+        }
+    }
+}
+
+static int get_status(vs_status_t *st)
 {
     int fd = open(dev_path(), O_RDONLY);
     if (fd < 0) {
         perror(dev_path());
-        return 1;
+        return -1;
     }
-    vs_status_t st;
-    int rc = devctl(fd, DCMD_VS_GET_STATUS, &st, sizeof(st), NULL);
+    int rc = devctl(fd, DCMD_VS_GET_STATUS, st, sizeof(*st), NULL);
     close(fd);
     if (rc != EOK) {
         fprintf(stderr, "devctl: %s\n", strerror(rc));
+        return -1;
+    }
+    return 0;
+}
+
+/* One line that fits an 80-column console */
+static int cmd_state(void)
+{
+    vs_status_t st;
+    if (get_status(&st) != 0) {
+        return 1;
+    }
+    char why[160];
+    reason_names(st.reasons, why, sizeof(why));
+    printf("state %s%s%s | model %.2f, NIST %.2f bit/sample | gaps %llu\n",
+           state_name(st.state), st.reasons ? ": " : "", why,
+           st.h_model, st.h_mcv, (unsigned long long)st.sample_gaps);
+    return 0;
+}
+
+static int cmd_status(void)
+{
+    vs_status_t st;
+    if (get_status(&st) != 0) {
         return 1;
     }
     printf("state            %s (reasons 0x%x, faults 0x%x)\n", state_name(st.state), st.reasons, st.faults);
@@ -121,6 +170,9 @@ int main(int argc, char **argv)
     if (argc < 2 || strcmp(argv[1], "status") == 0) {
         return cmd_status();
     }
+    if (strcmp(argv[1], "state") == 0) {
+        return cmd_state();
+    }
     if (strcmp(argv[1], "read") == 0) {
         return cmd_read(argc > 2 ? strtol(argv[2], NULL, 10) : 32);
     }
@@ -151,6 +203,6 @@ int main(int argc, char **argv)
         }
         return control(DCMD_VS_SET_FAULT, &cmd, sizeof(cmd));
     }
-    fprintf(stderr, "usage: qrngctl status|read [n]|fault TYPE [value]|repair|reset\n");
+    fprintf(stderr, "usage: qrngctl status|state|read [n]|fault TYPE [value]|repair|reset\n");
     return 2;
 }

@@ -7,3 +7,4 @@
 [uid=0 gid=0 perms=755] vacuumseed/vs_tests=REPO/build/qnx-x86_64/vs_tests
 [uid=0 gid=0 perms=755] vacuumseed/noise_rm=REPO/build/qnx-x86_64/noise_rm
 [uid=0 gid=0 perms=755] vacuumseed/boot_check.sh=REPO/tools/qnx_boot_check.sh
+[uid=0 gid=0 perms=755] vacuumseed/demo.sh=REPO/tools/qnx_demo.sh

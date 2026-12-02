@@ -145,7 +145,7 @@ cat REPO/tools/qnx-vm/post_start.custom >> local/snippets/post_start.custom
 mkqnximage --type=vbox --ssh-ident=none --build --run
 ```
 
-At every boot the image runs `tools/qnx_boot_check.sh` and writes its output to COM1. To capture it in VirtualBox: `VBoxManage modifyvm qnxvm --uart1 0x3F8 4 --uartmode1 file serial.log`. With plain QEMU, give the guest a recent CPU model (`-cpu max` or `-cpu host`): QNX 8.0 does not boot on QEMU's default `qemu64` CPU.
+At every boot the image runs `tools/qnx_boot_check.sh` and writes its output to COM1, then plays `tools/qnx_demo.sh`, a paced walkthrough, on the console. To capture it in VirtualBox: `VBoxManage modifyvm qnxvm --uart1 0x3F8 4 --uartmode1 file serial.log`. With plain QEMU, give the guest a recent CPU model (`-cpu max` or `-cpu host`): QNX 8.0 does not boot on QEMU's default `qemu64` CPU.
 
 To run by hand on the target, as root:
 
@@ -154,6 +154,7 @@ cd /data/vacuumseed
 ./vs_tests
 ./qrngd -D -a 0.0.0.0 -s /data/vacuumseed/vacuumseed.seed &
 ./qrngctl status
+./qrngctl state            # the same in one line
 ./qrngctl read 32
 ./qrngctl fault laser 0.001
 ./qrngctl read 32          # Input/output error: fail closed
