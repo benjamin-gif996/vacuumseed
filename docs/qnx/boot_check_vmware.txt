@@ -1,0 +1,110 @@
+===== VacuumSeed boot check =====
+Wed Dec  2 09:16:07 UTC 2026
+QNX qnxvm 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+--- unit and integration tests
+VacuumSeed tests
+  sampler: 3901 periods of 2000 us, 24 missed, worst lateness 13019 us, rt priority granted
+87 passed, 0 failed
+vs_tests exit code: 0
+--- start qrngd with demo controls
+qrngd: provisioned a new extractor seed in /data/vacuumseed/vacuumseed.seed
+qrngd: serving /dev/qrng
+qrngd: dashboard on http://0.0.0.0:8080/
+qrngd: claimed min-entropy 9.9 bits/sample, RCT cutoff 6, APT cutoff 12/512, fail-closed floor 6.0 bits/sample, ADC buffer 16 ms, DEMO fault injection ENABLED
+qrngd: state none -> STARTUP, min-entropy model 0.00, NIST 0.00, used 0.00 bits/sample
+qrngd: state STARTUP -> OK, min-entropy model 9.93, NIST 9.22, used 9.22 bits/sample
+crw-r--r--  1 root root 0,   1 2026-12-02 09:16 /dev/qrng
+state            OK (reasons 0x0, faults 0x0)
+min-entropy      model 9.93 | NIST MCV 9.19 | clipping 13.27 -> used 9.19 bits/sample
+noise            total 0.1994, quantum 0.1902, classical 0.0600 (normalised)
+whiteness        rho1 -0.0011 (limit 0.0234)
+health tests     RCT cutoff 6, APT cutoff 12/512, failures 0/0
+output           225.8 kB/s, ratio 0.745, 821280 bytes produced
+real time        period 2000 us, lateness max 886.4 us (all time 2941.7), misses 3, rt yes
+continuity       ADC buffer 16 ms, sample gaps 0
+--- 32 random bytes from /dev/qrng
+31851ca0f05823f72ee21325c2dfb4f5c9a4e0b2795c6eaf9e0f540abeaa4577
+--- fault: laser at 0.1 %
+qrngd: state OK -> DEGRADED, min-entropy model 8.86, NIST 7.99, used 7.99 bits/sample
+qrngd: state DEGRADED -> FAILED: low-quantum-entropy, min-entropy model 5.16, NIST 7.91, used 5.16 bits/sample
+state            FAILED (reasons 0x4, faults 0x1)
+min-entropy      model 5.35 | NIST MCV 7.84 | clipping 13.27 -> used 5.35 bits/sample
+noise            total 0.0605, quantum 0.0080, classical 0.0600 (normalised)
+whiteness        rho1 0.0051 (limit 0.0234)
+health tests     RCT cutoff 6, APT cutoff 12/512, failures 0/0
+output           0.0 kB/s, ratio 0.645, 943633 bytes produced
+real time        period 2000 us, lateness max 1161.2 us (all time 3608.3), misses 7, rt yes
+continuity       ADC buffer 16 ms, sample gaps 0
+read: Input/output error (entropy source failed: fail closed)
+read exit code: 1
+--- repair
+qrngd: state FAILED -> STARTUP, min-entropy model 5.35, NIST 7.84, used 5.35 bits/sample
+qrngd: state STARTUP -> OK, min-entropy model 9.93, NIST 9.22, used 9.22 bits/sample
+qrngd: feeding /dev/random with 32 bytes every 5 s
+state            OK (reasons 0x0, faults 0x0)
+min-entropy      model 9.93 | NIST MCV 9.09 | clipping 13.27 -> used 9.09 bits/sample
+noise            total 0.1992, quantum 0.1900, classical 0.0600 (normalised)
+whiteness        rho1 0.0083 (limit 0.0234)
+health tests     RCT cutoff 6, APT cutoff 12/512, failures 0/0
+output           223.9 kB/s, ratio 0.736, 1543455 bytes produced
+real time        period 2000 us, lateness max 983.4 us (all time 3608.3), misses 7, rt yes
+continuity       ADC buffer 16 ms, sample gaps 0
+--- real time under load: two busy loops at the default priority
+state            OK (reasons 0x0, faults 0x0)
+min-entropy      model 9.92 | NIST MCV 9.30 | clipping 13.27 -> used 9.30 bits/sample
+noise            total 0.1977, quantum 0.1884, classical 0.0600 (normalised)
+whiteness        rho1 0.0017 (limit 0.0234)
+health tests     RCT cutoff 6, APT cutoff 12/512, failures 0/0
+output           222.8 kB/s, ratio 0.754, 3936347 bytes produced
+real time        period 2000 us, lateness max 952.1 us (all time 6500.7), misses 14, rt yes
+continuity       ADC buffer 16 ms, sample gaps 0
+--- timing fault: the sampler oversleeps 50 ms, longer than its ADC buffer
+qrngd: state OK -> STARTUP: sample-gap (sampler 50.5 ms late, ADC buffer 16 ms), min-entropy model 9.93, NIST 9.24, used 9.24 bits/sample
+qrngd: state STARTUP -> OK, min-entropy model 9.93, NIST 9.27, used 9.27 bits/sample
+state            OK (reasons 0x0, faults 0x0)
+min-entropy      model 9.93 | NIST MCV 9.21 | clipping 13.27 -> used 9.21 bits/sample
+noise            total 0.1995, quantum 0.1903, classical 0.0600 (normalised)
+whiteness        rho1 0.0011 (limit 0.0234)
+health tests     RCT cutoff 6, APT cutoff 12/512, failures 0/0
+output           225.0 kB/s, ratio 0.746, 4320982 bytes produced
+real time        period 2000 us, lateness max 1895.3 us (all time 50463.4), misses 17, rt yes
+continuity       ADC buffer 16 ms, sample gaps 1 (last: sampler 50.5 ms late)
+--- probe: can /dev/qrng feed the QNX random service?
+write to /dev/random: ok
+--- system log (slog2)
+Dec 02 09:16:18.467              vacuumseed.598018               events*     0  state none -> STARTUP, min-entropy model 0.00, NIST 0.00, used 0.00 bits/sample
+Dec 02 09:16:18.874              vacuumseed.598018               events      0  state STARTUP -> OK, min-entropy model 9.93, NIST 9.22, used 9.22 bits/sample
+Dec 02 09:16:22.817              vacuumseed.598018               events      0  state OK -> DEGRADED, min-entropy model 8.86, NIST 7.99, used 7.99 bits/sample
+Dec 02 09:16:23.122              vacuumseed.598018               events      0  state DEGRADED -> FAILED: low-quantum-entropy, min-entropy model 5.16, NIST 7.91, used 5.16 bits/sample
+Dec 02 09:16:25.549              vacuumseed.598018               events      0  state FAILED -> STARTUP, min-entropy model 5.35, NIST 7.84, used 5.35 bits/sample
+Dec 02 09:16:25.855              vacuumseed.598018               events      0  state STARTUP -> OK, min-entropy model 9.93, NIST 9.22, used 9.22 bits/sample
+Dec 02 09:16:28.469              vacuumseed.598018               events      0  feeding /dev/random with 32 bytes every 5 s
+Dec 02 09:16:39.426              vacuumseed.598018               events      0  state OK -> STARTUP: sample-gap (sampler 50.5 ms late, ADC buffer 16 ms), min-entropy model 9.93, NIST 9.24, used 9.24 bits/sample
+Dec 02 09:16:39.730              vacuumseed.598018               events      0  state STARTUP -> OK, min-entropy model 9.93, NIST 9.27, used 9.27 bits/sample
+--- process
+     pid tid name                         prio STATE          Blocked                     
+  598018   1 data/vacuumseed/qrngd         10r SIGWAITINFO                                
+  598018   2 data/vacuumseed/qrngd         20f CONDVAR        (0x14bd12fac8)              
+  598018   3 data/vacuumseed/qrngd         40f NANOSLEEP                                  
+  598018   4 data/vacuumseed/qrngd         10r RECEIVE        1                           
+  598018   5 data/vacuumseed/qrngd         10r RECEIVE        1                           
+  598018   6 data/vacuumseed/qrngd         10r REPLY          188432                      
+  598018   7 data/vacuumseed/qrngd         10r NANOSLEEP                                  
+  598018   8 data/vacuumseed/qrngd         10r NANOSLEEP                                  
+  598018   9 data/vacuumseed/qrngd         10r RECEIVE        1                           
+  598018  10 data/vacuumseed/qrngd         10r RECEIVE        1                           
+--- codelab: /dev/noise (docs/CODELAB.md, step 7)
+cr--r--r--  1 root root 0,   1 2026-12-02 09:16 /dev/noise
+ 75 57 7a f8 13 34 cd 5e ae f0 e9 99 e4 1c 88 b5
+ f2 13 b0 0c 57 fc 74 f2 81 71 52 34 26 7a 56 53
+OK: 513792 samples tested, 0 failures, cutoff 6
+head: /dev/noise: Input/output error
+FAILED: 772352 samples tested, 1008 failures, cutoff 6
+--- network
+	inet 192.168.120.128 netmask 0xffffff00 broadcast 192.168.120.255
+tcp4           0      0 *.8080                 *.*                    LISTEN     
+===== done =====
+qrngd: state OK -> STARTUP: sample-gap (sampler 17.8 ms late, ADC buffer 16 ms), min-entropy model 9.93, NIST 9.21, used 9.21 bits/sample
+qrngd: state STARTUP -> OK, min-entropy model 9.94, NIST 9.22, used 9.22 bits/sample
+qrngd: state OK -> STARTUP: sample-gap (sampler 700.9 ms late, ADC buffer 16 ms), min-entropy model 9.93, NIST 9.12, used 9.12 bits/sample
+qrngd: state STARTUP -> OK, min-entropy model 9.93, NIST 9.16, used 9.16 bits/sample
