@@ -65,7 +65,7 @@ static void *feeder_main(void *arg)
     const struct timespec period = { g_feed_secs, 0 };
     for (;;) {
         nanosleep(&period, NULL);
-        if (vs_engine_read_full(e, buf, sizeof(buf), 0) != 0) {
+        if (vs_engine_read_full(e, buf, sizeof(buf), 1000) != 0) {
             continue;                       /* failed or not ready: feed nothing */
         }
         FILE *f = fopen("/dev/random", "wb");
