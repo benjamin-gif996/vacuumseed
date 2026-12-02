@@ -97,8 +97,25 @@ An earlier run of a previous build, in QEMU without hardware virtualisation, is 
 
 ## Why QNX
 
+Everything runs in one ordinary QNX process, `qrngd`, with priorities that follow the deadlines:
+
+```mermaid
+flowchart LR
+    subgraph qrngd["qrngd, one QNX process"]
+        S["sampler<br/>SCHED_FIFO 40<br/>every 2 ms"] -->|"blocks of 512 samples"| X["extractor<br/>SCHED_FIFO 20"]
+        X --> P[("output pool")]
+        P --> R["resource manager<br/>dispatch thread pool"]
+        P --> H["HTTP dashboard<br/>SCHED_RR 10"]
+        P --> F["feeder, with -f"]
+        M["state monitor"]
+    end
+    R -->|"open, read, devctl"| A["applications<br/>/dev/qrng"]
+    F --> D["/dev/random"]
+    M --> L["QNX system logger<br/>slog2"]
+```
+
 - **Deterministic sampling.** The sampler is a periodic `SCHED_FIFO` thread at priority 40 with absolute-time wake-ups. A physical ADC must be drained on time or samples are lost, and lost samples break the continuity of the health tests. The dashboard shows the worst wake-up delay and the missed periods live, "Load every CPU" checks that the sampler keeps its period while low-priority threads saturate every core, and a wake-up late enough to lose samples makes the service rerun its startup tests instead of carrying on as if nothing happened.
-- **A driver that is just a process.** `/dev/qrng` is a resource manager in user space. If it crashes, the kernel and every other process keep running, and the service restarts and reruns its startup tests.
+- **A driver that is just a process.** `/dev/qrng` is a resource manager in user space. If it crashes, the kernel and every other process keep running; restarted, it reruns its startup tests before serving again.
 - **A standard device.** Any application gets keys with `open()` and `read()`. Diagnostics and control go through `devctl()`, with control commands reserved to callers that opened the device for writing (root by default).
 - **Accountable failures.** Every state change, with its reason and the three entropy figures, goes to the QNX system logger, so `slog2info` shows when and why output stopped, next to the rest of the system.
 
