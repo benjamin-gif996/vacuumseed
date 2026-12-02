@@ -1,5 +1,7 @@
 # VacuumSeed
 
+[![host build and tests](https://github.com/benjamin-gif996/vacuumseed/actions/workflows/ci.yml/badge.svg)](https://github.com/benjamin-gif996/vacuumseed/actions/workflows/ci.yml)
+
 **Quantum-grade randomness for QNX 8.0 that checks its noise source against physics every 2 ms, and stops issuing keys the moment the physics breaks.**
 
 VacuumSeed serves random bytes as `/dev/qrng`, a QNX resource manager. Behind it runs the full chain a certifiable entropy source needs: NIST SP 800-90B health tests on every sample, a physical model of the quantum noise, a Toeplitz extractor, and fail-closed semantics. When the source can no longer be trusted, `read()` returns `EIO` instead of weak keys.
