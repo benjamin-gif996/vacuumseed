@@ -34,6 +34,8 @@ B2=$!
 sleep 10
 $D/qrngctl status
 kill $B1 $B2
+echo "--- probe: can /dev/qrng feed the QNX random service?"
+head -c 64 /dev/qrng > /dev/random && echo "write to /dev/random: ok" || echo "write to /dev/random: refused"
 echo "--- system log (slog2)"
 slog2info | grep -i vacuumseed | tail -8
 echo "--- process"

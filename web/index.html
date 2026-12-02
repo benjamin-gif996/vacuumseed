@@ -299,7 +299,9 @@ function render(s) {
   $("rLate").innerHTML = s.late_max_us.toFixed(0) + " <small>µs</small>";
   $("rLateT").textContent = "Worst delay";
   $("rMissT").textContent = "Missed " + (s.period_us / 1000).toFixed(0) + " ms periods";
-  $("rMiss").innerHTML = s.deadline_misses + (s.rt ? "" : " <small>no RT priority</small>");
+  const periods = s.uptime * 1e6 / s.period_us;
+  const missPct = periods > 0 ? 100 * s.deadline_misses / periods : 0;
+  $("rMiss").innerHTML = (missPct < 0.01 ? missPct.toFixed(0) : missPct < 1 ? missPct.toFixed(2) : missPct.toFixed(1)) + " <small>% of " + Math.round(periods).toLocaleString("en-US") + "</small>" + (s.rt ? "" : " <small>no RT priority</small>");
   const r = s.reasons || "";
   const chk = (label, bad, text) => "<div><dt>" + label + "</dt><dd class=\"" + (bad ? "fail" : "pass") + "\">" + text + "</dd></div>";
   $("health").innerHTML =

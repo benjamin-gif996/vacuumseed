@@ -40,7 +40,14 @@ int vs_status_json(const vs_status_t *st, char *buf, size_t len)
     struct utsname u;
     if (uname(&u) == 0) {
         char raw[200];
-        snprintf(raw, sizeof(raw), "%.60s %.60s %.60s", u.sysname, u.release, u.machine);
+        const char *arch = u.machine;
+#if defined(__QNX__) && defined(_CS_ARCHITECTURE)
+        char qarch[64];
+        if (confstr(_CS_ARCHITECTURE, qarch, sizeof(qarch)) > 0) {
+            arch = qarch;   /* "x86_64" rather than the board name "x86pc" */
+        }
+#endif
+        snprintf(raw, sizeof(raw), "%.60s %.60s %.60s", u.sysname, u.release, arch);
         json_safe(os, sizeof(os), raw);
         json_safe(host, sizeof(host), u.nodename);
     }

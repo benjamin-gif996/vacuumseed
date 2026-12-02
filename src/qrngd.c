@@ -52,6 +52,40 @@ static void *monitor_main(void *arg)
     return NULL;
 }
 
+/* Optional: stir extracted bytes into the operating system's random pool,
+ * so every consumer of /dev/random benefits. Nothing is written while the
+ * source is failed: the engine refuses to hand out bytes. */
+static int g_feed_secs;
+
+static void *feeder_main(void *arg)
+{
+    vs_engine_t *e = arg;
+    int last = -1;                          /* -1 unknown, 0 refused, 1 accepted */
+    uint8_t buf[32];
+    const struct timespec period = { g_feed_secs, 0 };
+    for (;;) {
+        nanosleep(&period, NULL);
+        if (vs_engine_read_full(e, buf, sizeof(buf), 0) != 0) {
+            continue;                       /* failed or not ready: feed nothing */
+        }
+        FILE *f = fopen("/dev/random", "wb");
+        int ok = f && fwrite(buf, 1, sizeof(buf), f) == sizeof(buf);
+        if (f && fclose(f) != 0) {
+            ok = 0;
+        }
+        memset(buf, 0, sizeof(buf));
+        if (ok != last) {
+            if (ok) {
+                vs_log(VS_LOG_NOTICE, "feeding /dev/random with %zu bytes every %d s", sizeof(buf), g_feed_secs);
+            } else {
+                vs_log(VS_LOG_WARNING, "cannot write to /dev/random: %s", strerror(errno));
+            }
+            last = ok;
+        }
+    }
+    return NULL;
+}
+
 static void usage(const char *argv0)
 {
     fprintf(stderr,
@@ -65,6 +99,7 @@ static void usage(const char *argv0)
         "  -d path      device path (default /dev/qrng, empty to disable)\n"
 #endif
         "  -u uid       drop to this user id after setup\n"
+        "  -f secs      stir 32 extracted bytes into /dev/random every secs seconds\n"
         "  -h           this help\n", argv0);
 }
 
@@ -79,7 +114,7 @@ int main(int argc, char **argv)
     long drop_uid = -1;
     int opt;
 
-    while ((opt = getopt(argc, argv, "p:a:Ds:r:d:u:h")) != -1) {
+    while ((opt = getopt(argc, argv, "p:a:Ds:r:d:u:f:h")) != -1) {
         switch (opt) {
         case 'p': port = atoi(optarg); break;
         case 'a': addr = optarg; break;
@@ -88,6 +123,7 @@ int main(int argc, char **argv)
         case 'r': replay = optarg; break;
         case 'd': dev = optarg; break;
         case 'u': drop_uid = strtol(optarg, NULL, 10); break;
+        case 'f': g_feed_secs = (int)strtol(optarg, NULL, 10); break;
         default: usage(argv[0]); return opt == 'h' ? 0 : 2;
         }
     }
@@ -176,6 +212,12 @@ int main(int argc, char **argv)
     pthread_t mon;
     if (pthread_create(&mon, NULL, monitor_main, e) != 0) {
         fprintf(stderr, "qrngd: warning: no state monitor\n");
+    }
+    if (g_feed_secs > 0) {
+        pthread_t feeder;
+        if (pthread_create(&feeder, NULL, feeder_main, e) != 0) {
+            fprintf(stderr, "qrngd: warning: cannot start the /dev/random feeder\n");
+        }
     }
 
     int sig = 0;
