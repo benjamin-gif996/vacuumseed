@@ -8,7 +8,7 @@ VacuumSeed serves random bytes as `/dev/qrng`, a QNX resource manager. Behind it
 
 ![The dashboard, served by qrngd on QNX 8.0, after the laser was dimmed to 0.1 %](docs/qnx/dashboard-on-qnx-failed.png)
 
-*Served by qrngd on QNX 8.0. The laser has been dimmed to 0.1 %: the NIST statistical estimate still reports 7.8 bits per sample, the physical model reports 4.9, and VacuumSeed refuses to issue the key.*
+*Served by qrngd on QNX 8.0, here under QEMU emulation, which explains the missed periods. The laser has been dimmed to 0.1 %: the NIST statistical estimate still reports 7.9 bits per sample, the physical model 5.4, and VacuumSeed refuses to issue the key.*
 
 ## The problem
 
