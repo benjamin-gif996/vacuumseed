@@ -93,7 +93,7 @@ After the check, the image plays `tools/qnx_demo.sh` on the console:
 
 **Timing, honestly.** A virtual machine on a Windows laptop is not a real-time platform: the host can stop the whole guest at any moment. During the check, the sampler's worst wake-up delay was about 1 ms per estimation window, also with two busy loops competing at the default priority. In the minute that followed, the host held the guest back twice: the sampler woke up 18 ms late, then 0.70 s late. Both times qrngd reported lost samples and reran its startup tests before issuing anything else (last lines of the log). Hard real-time figures need QNX on bare metal, such as a Raspberry Pi 5 (`make QNX=1 ARCH=aarch64le`), which we did not have.
 
-An earlier run of a previous build, in QEMU without hardware virtualisation, is kept in [docs/qnx/boot_check_qemu.txt](docs/qnx/boot_check_qemu.txt); the dashboard screenshots come from that run.
+An earlier run of a previous build, in QEMU without hardware virtualisation, is kept in [docs/qnx/boot_check_qemu.txt](docs/qnx/boot_check_qemu.txt). The dashboard screenshot at the top also comes from QEMU.
 
 ## Why QNX
 
@@ -161,14 +161,14 @@ This builds `qrngd`, `qrngctl`, `vs_tests` and the codelab's `noise_rm` in `buil
 
 ```sh
 mkdir qnxvm && cd qnxvm
-mkqnximage --type=vbox --ssh-ident=none          # or --type=qemu or --type=vmware
+mkqnximage --type=vmware --ssh-ident=none        # tested here; --type=qemu and --type=vbox also exist
 cp REPO/tools/qnx-vm/data_files.custom REPO/tools/qnx-vm/system_files.custom local/snippets/
 cat REPO/tools/qnx-vm/post_start.custom >> local/snippets/post_start.custom
 # replace REPO in local/snippets/data_files.custom with the path of this repository
-mkqnximage --type=vbox --ssh-ident=none --build --run
+mkqnximage --type=vmware --ssh-ident=none --build --run
 ```
 
-At every boot the image runs `tools/qnx_boot_check.sh` and writes its output to COM1, then plays `tools/qnx_demo.sh`, a paced walkthrough, on the console. To capture it in VirtualBox: `VBoxManage modifyvm qnxvm --uart1 0x3F8 4 --uartmode1 file serial.log`. With plain QEMU, give the guest a recent CPU model (`-cpu max` or `-cpu host`): QNX 8.0 does not boot on QEMU's default `qemu64` CPU.
+At every boot the image runs `tools/qnx_boot_check.sh` and writes its output to COM1, then plays `tools/qnx_demo.sh`, a paced walkthrough, on the console. To capture COM1 in VMware Workstation, give the VM a serial port that writes to a file (VM settings, Add, Serial Port, Use output file); in VirtualBox: `VBoxManage modifyvm qnxvm --uart1 0x3F8 4 --uartmode1 file serial.log`. With plain QEMU, give the guest a recent CPU model (`-cpu max` or `-cpu host`): QNX 8.0 does not boot on QEMU's default `qemu64` CPU.
 
 To run by hand on the target, as root:
 
